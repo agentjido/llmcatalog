@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "release_version": "2026.11.6",
-  "snapshot_id": "65a0c30c239e5a415a4532723146d0b897534d8131d68706e7b56e07bd3d382a",
+  "release_version": "2026.12.0",
+  "snapshot_id": "1c883953b81df1dae0205b272ea184d98fad050211cb37997a728492ec47acfe",
   "asset": "catalog-full.json",
-  "bytes": 13475707,
-  "sha256": "c29faeb4a3316ea27e249ea9255f446ed341eec4ffa8f04f686773499836691b"
+  "bytes": 13696855,
+  "sha256": "49a5d33c6aa6c62273c4a8a08cadc32118700145ceefa6bdecf6e0146561f709"
 }
