@@ -43,6 +43,27 @@ that local file and stops if the pin or file fails verification.
 snapshot ID, and the response schema version. Keep the slash segments in IDs
 such as `openai/gpt-3.5-turbo-0613` for OpenRouter.
 
+### SQLite pilot
+
+Keep the pinned JSON and history bundle available during the pilot. Use the
+SQLite file and its manifest built from the matching snapshot and history
+checkpoint. The site opens the SQLite file in read-only mode and verifies the
+file checksum, schema, source revision, and history checkpoint before use.
+Keep each SQLite file unchanged while it is active or retained for rollback.
+
+Set `CATALOG_SQLITE_PATH` to the file and `CATALOG_SQLITE_MANIFEST` to the
+manifest. The default manifest path adds `.manifest.json` to the SQLite path.
+Start with `CATALOG_SQLITE_MODE=history` for the history pilot. Use
+`CATALOG_SQLITE_MODE=history_and_exact` after comparing the HTTP v1 responses
+for that artifact, including pricing and expected misses. Browse uses the
+existing catalog data in both modes.
+
+Check the revision in an exact model response and in the history metadata
+after startup. A failed activation keeps the last active generation. To roll
+back within the same process, call `PetalBoilerplate.CatalogSQLite.rollback/0`.
+To roll back a deployment, restore the last verified file and manifest or
+clear `CATALOG_SQLITE_PATH` and restart with the pinned JSON and history bundle.
+
 ### Example Usage
 
 ```elixir

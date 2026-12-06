@@ -12,6 +12,7 @@ defmodule PetalBoilerplate.History do
   @history_staging_suffix "-staging"
 
   alias LLMDB.{History.Bundle, Snapshot.ReleaseStore}
+  alias PetalBoilerplate.CatalogSQLite
 
   @doc """
   Configures a writable history directory and syncs the published bundle when needed.
@@ -59,15 +60,26 @@ defmodule PetalBoilerplate.History do
   Returns whether runtime history artifacts are available.
   """
   def available? do
-    LLMDB.History.available?()
+    case CatalogSQLite.history_meta() do
+      :disabled -> LLMDB.History.available?()
+      {:ok, _meta} -> true
+      {:error, _reason} -> false
+    end
   end
 
   @doc """
   Returns compact history metadata for API/UI consumers.
   """
   def meta do
-    with {:ok, meta} <- LLMDB.History.meta() do
+    with {:ok, meta} <- history_meta() do
       {:ok, compact_meta(meta)}
+    end
+  end
+
+  defp history_meta do
+    case CatalogSQLite.history_meta() do
+      :disabled -> LLMDB.History.meta()
+      result -> result
     end
   end
 
@@ -75,9 +87,27 @@ defmodule PetalBoilerplate.History do
   Returns model timeline events with a validated limit.
   """
   def timeline(provider, model_id, limit \\ @default_timeline_limit) when is_binary(model_id) do
+    with {:ok, events, _meta} <- timeline_with_meta(provider, model_id, limit) do
+      {:ok, events}
+    end
+  end
+
+  @doc """
+  Returns model timeline events and metadata from one history generation.
+  """
+  def timeline_with_meta(provider, model_id, limit) when is_binary(model_id) do
     with {:ok, normalized_limit} <- normalize_limit(limit),
-         {:ok, events} <- LLMDB.History.timeline(provider, model_id) do
-      {:ok, Enum.take(events, -normalized_limit)}
+         {:ok, normalized_provider} <- normalize_provider(provider) do
+      case CatalogSQLite.timeline(normalized_provider, model_id, normalized_limit) do
+        :disabled ->
+          with {:ok, events, meta} <-
+                 read_json_history(:timeline, :timeline_with_meta, [provider, model_id]) do
+            {:ok, Enum.take(events, -normalized_limit), compact_meta(meta)}
+          end
+
+        result ->
+          compact_history_result(result)
+      end
     end
   end
 
@@ -85,10 +115,49 @@ defmodule PetalBoilerplate.History do
   Returns recent events with a validated limit.
   """
   def recent(limit \\ @default_recent_limit) do
-    with {:ok, normalized_limit} <- normalize_limit(limit) do
-      LLMDB.History.recent(normalized_limit)
+    with {:ok, events, _meta} <- recent_with_meta(limit) do
+      {:ok, events}
     end
   end
+
+  @doc """
+  Returns recent events and metadata from one history generation.
+  """
+  def recent_with_meta(limit) do
+    with {:ok, normalized_limit} <- normalize_limit(limit) do
+      case CatalogSQLite.recent(normalized_limit) do
+        :disabled -> read_json_history(:recent, :recent_with_meta, [normalized_limit])
+        result -> result
+      end
+      |> compact_history_result()
+    end
+  end
+
+  defp read_json_history(query, query_with_meta, args) do
+    if Code.ensure_loaded?(LLMDB.History) and
+         function_exported?(LLMDB.History, query_with_meta, length(args)) do
+      apply(LLMDB.History, query_with_meta, args)
+    else
+      with {:ok, events} <- apply(LLMDB.History, query, args),
+           {:ok, meta} <- LLMDB.History.meta() do
+        {:ok, events, meta}
+      end
+    end
+  end
+
+  defp compact_history_result({:ok, events, meta}), do: {:ok, events, compact_meta(meta)}
+  defp compact_history_result({:error, _reason} = error), do: error
+
+  defp normalize_provider(provider) when is_atom(provider), do: {:ok, Atom.to_string(provider)}
+
+  defp normalize_provider(provider) when is_binary(provider) do
+    case String.trim(provider) do
+      "" -> {:error, :bad_provider}
+      trimmed -> {:ok, trimmed}
+    end
+  end
+
+  defp normalize_provider(_provider), do: {:error, :bad_provider}
 
   defp compact_meta(meta) do
     from_commit = map_get(meta, "from_commit", :from_commit)

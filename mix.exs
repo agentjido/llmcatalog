@@ -72,7 +72,8 @@ defmodule PetalBoilerplate.MixProject do
       {:zoi, "~> 0.18"},
 
       # Domain
-      {:llm_db, "~> 2026.12"},
+      {:llm_db, ">= 2026.12.0 and < 2028.0.0"},
+      {:exqlite, "~> 0.43.0"},
 
       # Agent protocols
       {:ex_mcp, "~> 1.8.1"},
