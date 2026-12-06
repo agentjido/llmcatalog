@@ -313,11 +313,35 @@ defmodule PetalBoilerplate.History do
   end
 
   defp replace_history_bundle(archive_path, history_dir, staging_dir) do
+    backup_dir = history_dir <> "-previous"
     File.rm_rf(staging_dir)
+    File.rm_rf(backup_dir)
 
     with :ok <- Bundle.install_archive(archive_path, staging_dir),
          {:ok, _meta} <- Bundle.read_meta(staging_dir) do
-      File.rm_rf(history_dir)
+      swap_history_dir(staging_dir, history_dir, backup_dir)
+    end
+  end
+
+  defp swap_history_dir(staging_dir, history_dir, backup_dir) do
+    if File.exists?(history_dir) do
+      with :ok <- File.rename(history_dir, backup_dir) do
+        case File.rename(staging_dir, history_dir) do
+          :ok ->
+            File.rm_rf(backup_dir)
+            :ok
+
+          {:error, reason} = error ->
+            _ = File.rename(backup_dir, history_dir)
+
+            Logger.warning(
+              "Failed to promote history bundle (#{inspect(reason)}); restored previous"
+            )
+
+            error
+        end
+      end
+    else
       File.rename(staging_dir, history_dir)
     end
   end

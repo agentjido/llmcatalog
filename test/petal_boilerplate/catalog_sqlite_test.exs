@@ -122,6 +122,68 @@ defmodule PetalBoilerplate.CatalogSQLiteTest do
              )
   end
 
+  test "falls back to JSON when the active catalog view is filtered or customized", %{
+    conn: conn,
+    tmp_dir: dir
+  } do
+    original = LLMDB.snapshot()
+    snapshot_id = original.meta.source_snapshot_id
+    {candidate, manifest} = fixture(dir, snapshot_id, "filtered-check")
+
+    assert :ok = CatalogSQLite.activate(candidate, manifest, :history_and_exact)
+    assert {:ok, %{"id" => "model/v1"}, ^snapshot_id} = CatalogSQLite.exact("openai", "model/v1")
+
+    try do
+      {:ok, _} = LLMDB.load(deny: %{openai: ["model/v1"]})
+      assert :disabled = CatalogSQLite.exact("openai", "model/v1")
+
+      assert %{"code" => "model_not_found"} =
+               json_response(get(conn, "/api/v1/models/openai/model/v1"), 404)
+    after
+      {:ok, _} = LLMDB.load(allow: :all, deny: %{}, custom: %{})
+    end
+  end
+
+  test "decodes malformed SQLite rows in the caller without crashing the server", %{tmp_dir: dir} do
+    snapshot_id = LLMDB.snapshot().meta.source_snapshot_id
+    path = Path.join(dir, "bad-json.sqlite")
+    manifest = path <> ".manifest.json"
+    assert {:ok, db} = Sqlite3.open(path)
+    meta = Jason.encode!(%{to_snapshot_id: snapshot_id})
+
+    assert :ok =
+             Sqlite3.execute(db, """
+             PRAGMA application_id = 1280068932;
+             PRAGMA user_version = 1;
+             CREATE TABLE catalog(schema_version, snapshot_id, history_id, history_meta);
+             INSERT INTO catalog VALUES (1, '#{snapshot_id}', 'bad-json', '#{meta}');
+             CREATE TABLE offers(provider, id, body);
+             INSERT INTO offers VALUES ('openai', 'bad', '{not-json');
+             CREATE TABLE events(id, lineage_key, captured_at, body);
+             CREATE TABLE lineage(provider, id, lineage_key);
+             """)
+
+    assert :ok = Sqlite3.close(db)
+    content = File.read!(path)
+
+    File.write!(
+      manifest,
+      Jason.encode!(%{
+        schema_version: 1,
+        snapshot_id: snapshot_id,
+        history_id: "bad-json",
+        bytes: byte_size(content),
+        sha256: Base.encode16(:crypto.hash(:sha256, content), case: :lower)
+      })
+    )
+
+    pid = Process.whereis(CatalogSQLite)
+    assert :ok = CatalogSQLite.activate(path, manifest, :history_and_exact)
+    assert {:error, {:invalid_json, _}} = CatalogSQLite.exact("openai", "bad")
+    assert Process.whereis(CatalogSQLite) == pid
+    assert Process.alive?(pid)
+  end
+
   defp fixture(dir, snapshot_id, generation) do
     path = Path.join(dir, generation <> ".sqlite")
     manifest = path <> ".manifest.json"

@@ -28,15 +28,84 @@ defmodule PetalBoilerplate.CatalogSQLite do
 
   def rollback, do: GenServer.call(__MODULE__, :rollback)
 
-  def exact(provider, id), do: query({:exact, provider, id})
-  def recent(limit), do: query({:recent, limit})
-  def timeline(provider, id, limit), do: query({:timeline, provider, id, limit})
+  def exact(provider, id) do
+    case query({:exact, provider, id}) do
+      {:ok, raw_body, snapshot_id, catalog_digest} ->
+        if active_catalog_matches?(snapshot_id, catalog_digest) do
+          case Jason.decode(raw_body) do
+            {:ok, model} -> {:ok, model, snapshot_id}
+            {:error, reason} -> {:error, {:invalid_json, reason}}
+          end
+        else
+          :disabled
+        end
+
+      {:not_found, snapshot_id, catalog_digest} ->
+        if active_catalog_matches?(snapshot_id, catalog_digest) do
+          {:error, :not_found}
+        else
+          :disabled
+        end
+
+      other ->
+        other
+    end
+  end
+
+  def recent(limit) do
+    with {:ok, raw_rows, meta} <- query({:recent, limit}),
+         {:ok, events} <- decode_rows(raw_rows) do
+      {:ok, events, meta}
+    end
+  end
+
+  def timeline(provider, id, limit) do
+    with {:ok, raw_rows, meta} <- query({:timeline, provider, id, limit}),
+         {:ok, events} <- decode_rows(raw_rows) do
+      {:ok, Enum.reverse(events), meta}
+    end
+  end
+
   def history_meta, do: query(:history_meta)
 
   defp query(request) do
     case Process.whereis(__MODULE__) do
-      nil -> :disabled
-      pid -> GenServer.call(pid, request)
+      nil ->
+        :disabled
+
+      pid ->
+        try do
+          GenServer.call(pid, request)
+        catch
+          :exit, _reason -> :disabled
+        end
+    end
+  end
+
+  defp decode_rows(raw_rows) do
+    Enum.reduce_while(raw_rows, {:ok, []}, fn [body], {:ok, acc} ->
+      case Jason.decode(body) do
+        {:ok, decoded} -> {:cont, {:ok, [decoded | acc]}}
+        {:error, reason} -> {:halt, {:error, {:invalid_json, reason}}}
+      end
+    end)
+    |> case do
+      {:ok, decoded} -> {:ok, Enum.reverse(decoded)}
+      error -> error
+    end
+  end
+
+  defp active_catalog_matches?(snapshot_id, catalog_digest) do
+    case LLMDB.snapshot() do
+      %{
+        filters: %{allow: :all, deny: deny},
+        meta: %{source_snapshot_id: ^snapshot_id, digest: ^catalog_digest}
+      }
+      when deny in [%{}, []] ->
+        true
+
+      _other ->
+        false
     end
   end
 
@@ -75,9 +144,9 @@ defmodule PetalBoilerplate.CatalogSQLite do
         {%{mode: :history_and_exact} = active, _} = state
       ) do
     result =
-      case json_rows(active.db, @exact, [provider, id]) do
-        {:ok, [model]} -> {:ok, model, active.snapshot_id}
-        {:ok, []} -> {:error, :not_found}
+      case rows(active.db, @exact, [provider, id]) do
+        {:ok, [[raw_body]]} -> {:ok, raw_body, active.snapshot_id, active.catalog_digest}
+        {:ok, []} -> {:not_found, active.snapshot_id, active.catalog_digest}
         {:error, _reason} = error -> error
       end
 
@@ -87,24 +156,20 @@ defmodule PetalBoilerplate.CatalogSQLite do
   def handle_call({:exact, _provider, _id}, _from, state), do: {:reply, :disabled, state}
 
   def handle_call({:recent, limit}, _from, {active, _} = state) do
-    {:reply, history_result(active, @recent, [limit]), state}
+    {:reply, raw_history_result(active, @recent, [limit]), state}
   end
 
   def handle_call({:timeline, provider, id, limit}, _from, {active, _} = state) do
-    result =
-      with {:ok, events, meta} <-
-             history_result(active, @timeline, [provider, id, "#{provider}:#{id}", limit]) do
-        {:ok, Enum.reverse(events), meta}
-      end
-
-    {:reply, result, state}
+    {:reply, raw_history_result(active, @timeline, [provider, id, "#{provider}:#{id}", limit]),
+     state}
   end
 
   def handle_call(:history_meta, _from, {active, _} = state),
     do: {:reply, {:ok, active.history_meta}, state}
 
-  defp history_result(active, query, params) do
-    with {:ok, rows} <- json_rows(active.db, query, params), do: {:ok, rows, active.history_meta}
+  defp raw_history_result(active, query, params) do
+    with {:ok, raw_rows} <- rows(active.db, query, params),
+         do: {:ok, raw_rows, active.history_meta}
   end
 
   @doc false
@@ -183,14 +248,49 @@ defmodule PetalBoilerplate.CatalogSQLite do
 
     with {:ok, [[@application_id]]} <- rows(db, "PRAGMA application_id"),
          {:ok, [[@schema_version]]} <- rows(db, "PRAGMA user_version"),
-         %{meta: %{source_snapshot_id: ^expected_snapshot}} <- LLMDB.snapshot(),
+         {:ok, catalog_digest} <- active_catalog_digest(expected_snapshot, mode),
          {:ok, [[@schema_version, ^expected_snapshot, ^expected_history, raw_meta]]} <-
            rows(db, "SELECT schema_version, snapshot_id, history_id, history_meta FROM catalog"),
          {:ok, %{"to_snapshot_id" => ^expected_snapshot} = meta} <- Jason.decode(raw_meta),
          {:ok, [["ok"]]} <- rows(db, "PRAGMA quick_check") do
-      {:ok, %{db: db, history_meta: meta, snapshot_id: expected_snapshot, mode: mode}}
+      {:ok,
+       %{
+         db: db,
+         history_meta: meta,
+         snapshot_id: expected_snapshot,
+         catalog_digest: catalog_digest,
+         mode: mode
+       }}
     else
       _error -> {:error, :catalog_identity_mismatch}
+    end
+  end
+
+  defp active_catalog_digest(expected_snapshot, :history_and_exact) do
+    case LLMDB.snapshot() do
+      %{
+        filters: %{allow: :all, deny: deny},
+        meta: %{source_snapshot_id: ^expected_snapshot, digest: digest}
+      }
+      when deny in [%{}, []] and is_binary(digest) ->
+        if Application.get_env(:llm_db, :custom, %{}) in [%{}, []] do
+          {:ok, digest}
+        else
+          {:error, :catalog_customized}
+        end
+
+      _other ->
+        {:error, :catalog_filtered}
+    end
+  end
+
+  defp active_catalog_digest(expected_snapshot, :history) do
+    case LLMDB.snapshot() do
+      %{meta: %{source_snapshot_id: ^expected_snapshot, digest: digest}} when is_binary(digest) ->
+        {:ok, digest}
+
+      _other ->
+        {:error, :catalog_identity_mismatch}
     end
   end
 
@@ -201,12 +301,6 @@ defmodule PetalBoilerplate.CatalogSQLite do
       after
         Sqlite3.release(db, statement)
       end
-    end
-  end
-
-  defp json_rows(db, sql, params) do
-    with {:ok, rows} <- rows(db, sql, params) do
-      {:ok, Enum.map(rows, fn [body] -> Jason.decode!(body) end)}
     end
   end
 
