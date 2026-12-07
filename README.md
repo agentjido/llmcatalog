@@ -29,13 +29,21 @@ def deps do
 end
 ```
 
-This site consumes the published Hex release in [`mix.exs`](mix.exs), with the committed lockfile pinning the exact `llm_db` build. On startup, the app syncs the matching published history bundle into a local cache so the history UI and API stay available.
+This site consumes the Hex release in [`mix.exs`](mix.exs). The lockfile pins
+the exact `llm_db` version. At startup, the site syncs the latest complete
+history release into its local cache.
 
-To test the 2027 roadmap locally, set `LLMDB_CHECKOUT` to the absolute path of
-the LLMDB checkout. Set the same variable for `mix deps.get` and subsequent
-Mix commands. The site uses the checkout's `archive/` package for full snapshots
-and history. The published site dependency can move to 2027 once Hex has both
-`llm_db` and `llm_db_archive` and the site has a matching full catalog pin.
+To test an unpublished roadmap build, prepare the same files as the LLMDB
+release workflow. From the LLMDB checkout, run:
+
+```sh
+mkdir -p /tmp/llmdb-release
+node scripts/catalog-release.mjs prepare 2027.0.0 priv/llm_db/snapshot.json /tmp/llmdb-release
+```
+
+From the site checkout, set `LLMDB_CHECKOUT` to the absolute path of the LLMDB
+checkout and `LLMDB_CATALOG_DIR=/tmp/llmdb-release` for Mix. Use the version in
+the LLMDB checkout's `mix.exs` when preparing the files.
 
 ### Full catalog release
 
@@ -44,6 +52,9 @@ checks the full catalog from that GitHub release. Check in the generated
 `priv/llm_db/catalog-manifest.json` with the dependency update. The Docker
 build uses the pin to verify and include the full catalog. Site startup loads
 that local file and stops if the pin or file fails verification.
+
+The site reads history from a separate GitHub release. It checks the archive
+against its matching metadata before it replaces the local checkpoint.
 
 `GET /api/v1/models/{provider}/{model_id}` returns the exact offer, the
 snapshot ID, and the response schema version. Keep the slash segments in IDs

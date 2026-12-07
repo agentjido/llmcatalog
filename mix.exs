@@ -34,13 +34,10 @@ defmodule PetalBoilerplate.MixProject do
   defp catalog_dependencies do
     case System.get_env("LLMDB_CHECKOUT") do
       nil ->
-        [{:llm_db, ">= 2026.12.0 and < 2027.0.0"}]
+        [{:llm_db, ">= 2026.12.0 and < 2028.0.0"}]
 
       path ->
-        [
-          {:llm_db, path: path, override: true},
-          {:llm_db_archive, path: Path.join(path, "archive")}
-        ]
+        [{:llm_db, path: path, override: true}]
     end
   end
 
@@ -70,6 +67,7 @@ defmodule PetalBoilerplate.MixProject do
 
       # HTTP & email
       {:finch, "~> 0.13"},
+      {:req, "~> 0.7"},
       {:swoosh, "~> 1.5"},
 
       # Telemetry

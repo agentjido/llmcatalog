@@ -1,6 +1,6 @@
 defmodule PetalBoilerplate.History do
   @moduledoc """
-  Wrapper around `LLMDB.History` with app-level defaults and limit validation.
+  Reads published history with app-level defaults and limit validation.
   """
 
   require Logger
@@ -8,19 +8,25 @@ defmodule PetalBoilerplate.History do
   @default_timeline_limit 200
   @default_recent_limit 50
   @max_limit 500
-  @history_archive_name "petal_boilerplate-llm_db-history.tar.gz"
   @history_staging_suffix "-staging"
 
-  alias LLMDB.{History.Bundle, Snapshot.ReleaseStore}
-  alias PetalBoilerplate.CatalogSQLite
+  alias PetalBoilerplate.{CatalogSQLite, HistoryArtifact}
 
   @doc """
   Configures a writable history directory and syncs the published bundle when needed.
   """
   def configure_runtime_bundle do
-    history_dir = configure_runtime_directory()
+    result =
+      :global.trans(
+        {{__MODULE__, :sync}, self()},
+        fn ->
+          history_dir = configure_runtime_directory()
+          ensure_local_bundle(history_dir)
+        end,
+        [node()]
+      )
 
-    case ensure_local_bundle(history_dir) do
+    case result do
       :ok ->
         :ok
 
@@ -35,10 +41,12 @@ defmodule PetalBoilerplate.History do
   """
   def configure_runtime_directory do
     history_dir = history_dir()
-    Application.put_env(:llm_db, :history_dir, history_dir)
 
-    case seed_bundled_history(history_dir) do
-      :ok ->
+    with :ok <- seed_bundled_history(history_dir),
+         {:ok, history} <- HistoryArtifact.read(history_dir) do
+      HistoryArtifact.activate(history_dir, history)
+    else
+      {:error, :enoent} ->
         :ok
 
       error ->
@@ -61,7 +69,7 @@ defmodule PetalBoilerplate.History do
   """
   def available? do
     case CatalogSQLite.history_meta() do
-      :disabled -> LLMDB.History.available?()
+      :disabled -> match?({:ok, _}, HistoryArtifact.current(history_dir()))
       {:ok, _meta} -> true
       {:error, _reason} -> false
     end
@@ -78,8 +86,11 @@ defmodule PetalBoilerplate.History do
 
   defp history_meta do
     case CatalogSQLite.history_meta() do
-      :disabled -> LLMDB.History.meta()
-      result -> result
+      :disabled ->
+        with {:ok, history} <- HistoryArtifact.current(history_dir()), do: {:ok, history.meta}
+
+      result ->
+        result
     end
   end
 
@@ -100,9 +111,11 @@ defmodule PetalBoilerplate.History do
          {:ok, normalized_provider} <- normalize_provider(provider) do
       case CatalogSQLite.timeline(normalized_provider, model_id, normalized_limit) do
         :disabled ->
-          with {:ok, events, meta} <-
-                 read_json_history(:timeline, :timeline_with_meta, [provider, model_id]) do
-            {:ok, Enum.take(events, -normalized_limit), compact_meta(meta)}
+          with {:ok, history} <- HistoryArtifact.current(history_dir()) do
+            key = normalized_provider <> ":" <> model_id
+            lineage = Map.get(history.lineage, key, key)
+            events = Map.get(history.timelines, lineage, [])
+            {:ok, Enum.take(events, -normalized_limit), compact_meta(history.meta)}
           end
 
         result ->
@@ -126,22 +139,15 @@ defmodule PetalBoilerplate.History do
   def recent_with_meta(limit) do
     with {:ok, normalized_limit} <- normalize_limit(limit) do
       case CatalogSQLite.recent(normalized_limit) do
-        :disabled -> read_json_history(:recent, :recent_with_meta, [normalized_limit])
-        result -> result
+        :disabled ->
+          with {:ok, history} <- HistoryArtifact.current(history_dir()) do
+            {:ok, Enum.take(history.recent, normalized_limit), history.meta}
+          end
+
+        result ->
+          result
       end
       |> compact_history_result()
-    end
-  end
-
-  defp read_json_history(query, query_with_meta, args) do
-    if Code.ensure_loaded?(LLMDB.History) and
-         function_exported?(LLMDB.History, query_with_meta, length(args)) do
-      apply(LLMDB.History, query_with_meta, args)
-    else
-      with {:ok, events} <- apply(LLMDB.History, query, args),
-           {:ok, meta} <- LLMDB.History.meta() do
-        {:ok, events, meta}
-      end
     end
   end
 
@@ -219,37 +225,24 @@ defmodule PetalBoilerplate.History do
   end
 
   defp ensure_local_bundle(history_dir) do
-    ensure_req_started()
-
-    case ReleaseStore.fetch_history_meta() do
-      {:ok, %{"to_snapshot_id" => snapshot_id}} when is_binary(snapshot_id) ->
+    case HistoryArtifact.latest() do
+      {:ok, {%{"to_snapshot_id" => snapshot_id}, _url} = release} ->
         if history_current?(history_dir, snapshot_id) do
           :ok
         else
-          sync_history_bundle(history_dir)
+          sync_history_bundle(history_dir, release)
         end
 
-      {:ok, _meta} ->
-        fall_back_to_local_bundle(history_dir, {:error, :not_found})
-
       {:error, _reason} = error ->
-        fall_back_to_local_bundle(history_dir, error)
+        if match?({:ok, _}, HistoryArtifact.current(history_dir)), do: :ok, else: error
     end
-  end
-
-  defp fall_back_to_local_bundle(history_dir, error) do
-    if history_available_locally?(history_dir), do: :ok, else: error
   end
 
   defp history_current?(history_dir, snapshot_id) do
-    case Bundle.read_meta(history_dir) do
-      {:ok, %{"to_snapshot_id" => ^snapshot_id}} -> true
-      _ -> false
-    end
-  end
-
-  defp history_available_locally?(history_dir) do
-    match?({:ok, _meta}, Bundle.read_meta(history_dir))
+    match?(
+      {:ok, %{meta: %{"to_snapshot_id" => ^snapshot_id}}},
+      HistoryArtifact.current(history_dir)
+    )
   end
 
   defp seed_bundled_history(history_dir) do
@@ -259,10 +252,10 @@ defmodule PetalBoilerplate.History do
       bundled_dir == history_dir ->
         :ok
 
-      history_available_locally?(history_dir) ->
+      File.regular?(Path.join(history_dir, "meta.json")) ->
         :ok
 
-      is_binary(bundled_dir) and history_available_locally?(bundled_dir) ->
+      is_binary(bundled_dir) and File.regular?(Path.join(bundled_dir, "meta.json")) ->
         copy_bundled_history(bundled_dir, history_dir)
 
       true ->
@@ -285,7 +278,7 @@ defmodule PetalBoilerplate.History do
     try do
       with :ok <- File.mkdir_p(Path.dirname(history_dir)),
            {:ok, _files} <- File.cp_r(bundled_dir, staging_dir),
-           {:ok, _meta} <- Bundle.read_meta(staging_dir),
+           {:ok, _history} <- HistoryArtifact.read(staging_dir),
            {:ok, _files} <- File.rm_rf(history_dir),
            :ok <- File.rename(staging_dir, history_dir) do
         :ok
@@ -295,31 +288,19 @@ defmodule PetalBoilerplate.History do
     end
   end
 
-  defp sync_history_bundle(history_dir) do
-    archive_path = Path.join(System.tmp_dir!(), @history_archive_name)
+  defp sync_history_bundle(history_dir, release) do
     staging_dir = history_dir <> @history_staging_suffix
-
-    try do
-      with :ok <- ReleaseStore.download_history_archive(archive_path),
-           :ok <- replace_history_bundle(archive_path, history_dir, staging_dir) do
-        :ok
-      else
-        error -> error
-      end
-    after
-      File.rm(archive_path)
-      File.rm_rf(staging_dir)
-    end
-  end
-
-  defp replace_history_bundle(archive_path, history_dir, staging_dir) do
     backup_dir = history_dir <> "-previous"
     File.rm_rf(staging_dir)
     File.rm_rf(backup_dir)
 
-    with :ok <- Bundle.install_archive(archive_path, staging_dir),
-         {:ok, _meta} <- Bundle.read_meta(staging_dir) do
-      swap_history_dir(staging_dir, history_dir, backup_dir)
+    try do
+      with {:ok, history} <- HistoryArtifact.stage(release, staging_dir),
+           :ok <- swap_history_dir(staging_dir, history_dir, backup_dir) do
+        HistoryArtifact.activate(history_dir, history)
+      end
+    after
+      File.rm_rf(staging_dir)
     end
   end
 
@@ -343,14 +324,6 @@ defmodule PetalBoilerplate.History do
       end
     else
       File.rename(staging_dir, history_dir)
-    end
-  end
-
-  defp ensure_req_started do
-    case Application.ensure_all_started(:req) do
-      {:ok, _apps} -> :ok
-      {:error, {:already_started, _app}} -> :ok
-      {:error, reason} -> raise "failed to start req application: #{inspect(reason)}"
     end
   end
 end

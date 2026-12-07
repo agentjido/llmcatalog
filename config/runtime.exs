@@ -20,6 +20,10 @@ if System.get_env("PHX_SERVER") do
   config :petal_boilerplate, PetalBoilerplateWeb.Endpoint, server: true
 end
 
+if dir = System.get_env("LLMDB_CATALOG_DIR") do
+  config :petal_boilerplate, :catalog_artifact_dir, Path.expand(dir)
+end
+
 if path = System.get_env("CATALOG_SQLITE_PATH") do
   mode =
     case System.get_env("CATALOG_SQLITE_MODE", "history") do
