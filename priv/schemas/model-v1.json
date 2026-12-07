@@ -1,0 +1,355 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://llmcatalog.dev/schemas/model/v1.json",
+  "title": "LLMCatalog model definition",
+  "description": "One exact provider offer from a published LLMCatalog snapshot.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "schema_version",
+    "snapshot_id",
+    "model"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://llmcatalog.dev/schemas/model/v1.json"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "snapshot_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "model": {
+      "$ref": "#/$defs/model"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "model": {
+      "type": "object",
+      "required": [
+        "provider",
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider_model_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "family": {
+          "type": "string"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "release_date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?$"
+        },
+        "last_updated": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?$"
+        },
+        "knowledge": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?$"
+        },
+        "limits": {
+          "$ref": "#/$defs/limits"
+        },
+        "modalities": {
+          "$ref": "#/$defs/modalities"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/capabilities"
+        },
+        "cost": {
+          "$ref": "#/$defs/cost"
+        },
+        "pricing": {
+          "$ref": "#/$defs/pricing"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "retired": {
+          "type": "boolean"
+        },
+        "catalog_only": {
+          "type": "boolean"
+        },
+        "execution": {
+          "$ref": "#/$defs/execution"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "input": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "modalities": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "output": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "chat": {
+          "type": "boolean"
+        },
+        "rerank": {
+          "type": "boolean"
+        },
+        "evaluate": {
+          "type": "boolean"
+        },
+        "embeddings": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object"
+            }
+          ]
+        },
+        "reasoning": {
+          "type": "object"
+        },
+        "json": {
+          "type": "object"
+        },
+        "streaming": {
+          "type": "object"
+        },
+        "tools": {
+          "type": "object"
+        }
+      }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0
+      }
+    },
+    "pricing": {
+      "type": "object",
+      "required": [
+        "currency",
+        "components"
+      ],
+      "properties": {
+        "currency": {
+          "type": "string"
+        },
+        "merge": {
+          "type": "string"
+        },
+        "excluded_cost_components": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/priceComponent"
+          }
+        }
+      }
+    },
+    "priceComponent": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "unit"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rate": {
+          "type": "number",
+          "minimum": 0
+        },
+        "per": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "multiplier": {
+          "type": "number",
+          "minimum": 0
+        },
+        "applies_to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "applies_when": {
+          "type": "object"
+        },
+        "excludes_when": {
+          "type": "object"
+        },
+        "derives_from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rate_group": {
+          "type": "string"
+        },
+        "rate_group_policy": {
+          "type": "string"
+        },
+        "charge_scope": {
+          "type": "string"
+        }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "active",
+            "deprecated",
+            "retired"
+          ]
+        },
+        "deprecated_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?$"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"
+            }
+          ]
+        },
+        "retires_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?$"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"
+            }
+          ]
+        },
+        "replacement": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/operation"
+      }
+    },
+    "operation": {
+      "type": "object",
+      "required": [
+        "supported"
+      ],
+      "properties": {
+        "supported": {
+          "type": "boolean"
+        },
+        "family": {
+          "type": "string",
+          "minLength": 1
+        },
+        "wire_protocol": {
+          "type": "string",
+          "minLength": 1
+        },
+        "transport": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider_model_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/(?![/\\\\])[^\\\\?#\\s]*$"
+        }
+      }
+    }
+  }
+}

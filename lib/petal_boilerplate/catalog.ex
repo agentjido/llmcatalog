@@ -9,6 +9,7 @@ defmodule PetalBoilerplate.Catalog do
   for direct model lookups.
   """
 
+  alias PetalBoilerplate.CatalogArtifact
   alias PetalBoilerplate.Catalog.Filters
   alias PetalBoilerplate.Catalog.Trending
 
@@ -75,7 +76,7 @@ defmodule PetalBoilerplate.Catalog do
   Returns all providers from llm_db.
   """
   def list_providers do
-    LLMDB.providers()
+    CatalogArtifact.providers()
   end
 
   @doc """
@@ -83,7 +84,7 @@ defmodule PetalBoilerplate.Catalog do
   Call this at application startup.
   """
   def init_cache do
-    raw_models = LLMDB.models()
+    raw_models = CatalogArtifact.models()
     history_index = build_history_index()
     models = raw_models |> Enum.map(&enrich_model(&1, history_index))
     store_models(models)
@@ -339,7 +340,7 @@ defmodule PetalBoilerplate.Catalog do
     |> Map.put(:__minimum_vram_gb, numeric_metadata(memory, :min_vram_gb))
     |> Map.put(:__last_changed_at, Map.get(history_summary, :captured_at))
     |> Map.put(:__last_changed_epoch, Map.get(history_summary, :captured_at_epoch))
-    |> Map.put(:__allowed?, LLMDB.allowed?(model))
+    |> Map.put(:__allowed?, true)
     |> Map.put(:__provider_str, to_string(model.provider))
   end
 

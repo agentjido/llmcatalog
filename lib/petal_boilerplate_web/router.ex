@@ -73,6 +73,7 @@ defmodule PetalBoilerplateWeb.Router do
     get "/robots.txt", DiscoveryController, :robots
     get "/sitemap.xml", DiscoveryController, :sitemap
     get "/llms.txt", DiscoveryController, :llms
+    get "/schemas/model/v1.json", ModelMetadataController, :schema
     get "/feed", DiscoveryController, :feed
     get "/.well-known/ard.json", DiscoveryController, :ard
     get "/.well-known/ai-catalog.json", DiscoveryController, :ard

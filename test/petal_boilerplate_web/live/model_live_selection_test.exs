@@ -52,6 +52,8 @@ defmodule PetalBoilerplateWeb.ModelLiveSelectionTest do
     assert html =~ ~s(data-indexing-enabled="true")
     assert html =~ ~s(data-canonical-url="#{canonical_url}")
     assert html =~ ~s(data-robots="noindex, follow")
+    download_path = PublicRoutes.model_definition_path(model.provider, model.model_id)
+    assert has_element?(view, ~s(a[href="#{download_path}"]), "Download model JSON")
     refute page_title(view) =~ "LLM Catalog"
 
     render_click(view, "close_model", %{})

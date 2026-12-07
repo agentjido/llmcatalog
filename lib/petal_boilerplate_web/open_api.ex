@@ -38,7 +38,13 @@ defmodule PetalBoilerplateWeb.OpenAPI do
           "summary" => "Get metadata for one exact provider model",
           "parameters" => [
             path_parameter("provider", "Provider identifier, such as openrouter."),
-            path_parameter("model_id", "Exact model ID. Preserve any nested path segments.")
+            path_parameter("model_id", "Exact model ID. Preserve any nested path segments."),
+            %{
+              "name" => "format",
+              "in" => "query",
+              "description" => "Use definition to download an installable model.json file.",
+              "schema" => %{"type" => "string", "enum" => ["definition"]}
+            }
           ],
           "responses" => %{
             "200" => %{
@@ -46,20 +52,25 @@ defmodule PetalBoilerplateWeb.OpenAPI do
               "content" => %{
                 "application/json" => %{
                   "schema" => %{
-                    "type" => "object",
-                    "required" => ["schema_version", "snapshot_id", "model"],
-                    "properties" => %{
-                      "schema_version" => %{"const" => 1},
-                      "snapshot_id" => %{"type" => "string", "pattern" => "^[0-9a-f]{64}$"},
-                      "model" => %{
+                    "anyOf" => [
+                      %{"$ref" => PetalBoilerplateWeb.ModelDefinition.schema_url()},
+                      %{
                         "type" => "object",
-                        "required" => ["id", "provider"],
+                        "required" => ["schema_version", "snapshot_id", "model"],
                         "properties" => %{
-                          "id" => %{"type" => "string"},
-                          "provider" => %{"type" => "string"}
+                          "schema_version" => %{"const" => 1},
+                          "snapshot_id" => %{"type" => "string", "pattern" => "^[0-9a-f]{64}$"},
+                          "model" => %{
+                            "type" => "object",
+                            "required" => ["id", "provider"],
+                            "properties" => %{
+                              "id" => %{"type" => "string"},
+                              "provider" => %{"type" => "string"}
+                            }
+                          }
                         }
                       }
-                    }
+                    ]
                   }
                 }
               }
