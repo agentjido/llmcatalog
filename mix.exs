@@ -31,6 +31,19 @@ defmodule PetalBoilerplate.MixProject do
   # Specifies your project dependencies.
   #
   # Type `mix help deps` for examples and options.
+  defp catalog_dependencies do
+    case System.get_env("LLMDB_CHECKOUT") do
+      nil ->
+        [{:llm_db, ">= 2026.12.0 and < 2027.0.0"}]
+
+      path ->
+        [
+          {:llm_db, path: path, override: true},
+          {:llm_db_archive, path: Path.join(path, "archive")}
+        ]
+    end
+  end
+
   defp deps do
     [
       # Phoenix core
@@ -72,7 +85,6 @@ defmodule PetalBoilerplate.MixProject do
       {:zoi, "~> 0.18"},
 
       # Domain
-      {:llm_db, ">= 2026.12.0 and < 2028.0.0"},
       {:exqlite, "~> 0.43.0"},
 
       # Agent protocols
@@ -83,7 +95,7 @@ defmodule PetalBoilerplate.MixProject do
       {:floki, "~> 0.35", only: [:dev, :test]},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:rename_project, "~> 0.1.0", only: :dev}
-    ]
+    ] ++ catalog_dependencies()
   end
 
   # Aliases are shortcuts or tasks specific to the current project.

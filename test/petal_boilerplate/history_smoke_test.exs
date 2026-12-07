@@ -46,13 +46,9 @@ defmodule PetalBoilerplate.HistorySmokeTest do
     refute LLMDB.History.available?()
   end
 
-  test "llm_db is pinned to a Hex release and runtime history artifacts are available" do
+  test "runtime history artifacts install from a verified archive" do
     Req.default_options(plug: &history_response/1)
     assert :ok = PetalBoilerplate.History.configure_runtime_bundle()
-
-    lock = Mix.Dep.Lock.read()
-    assert {:hex, :llm_db, version, _checksum, _managers, _deps, "hexpm", _hash} = lock[:llm_db]
-    assert {:ok, _version} = Version.parse(version)
 
     meta_path = Path.join(PetalBoilerplate.History.history_dir(), "meta.json")
     assert File.exists?(meta_path)
@@ -108,6 +104,8 @@ defmodule PetalBoilerplate.HistorySmokeTest do
   defp history_meta do
     %{
       "generated_at" => "2026-11-28T00:00:00Z",
+      "range_kind" => "snapshots",
+      "events_written" => 0,
       "from_snapshot_id" => "previous-test-snapshot",
       "to_snapshot_id" => "current-test-snapshot"
     }

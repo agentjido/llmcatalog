@@ -96,17 +96,10 @@ defmodule PetalBoilerplate.CatalogSQLite do
   end
 
   defp active_catalog_matches?(snapshot_id, catalog_digest) do
-    case LLMDB.snapshot() do
-      %{
-        filters: %{allow: :all, deny: deny},
-        meta: %{source_snapshot_id: ^snapshot_id, digest: ^catalog_digest}
-      }
-      when deny in [%{}, []] ->
-        true
-
-      _other ->
-        false
-    end
+    match?(
+      %{snapshot_id: ^snapshot_id, digest: ^catalog_digest},
+      PetalBoilerplate.CatalogArtifact.revision()
+    )
   end
 
   @impl true
@@ -266,31 +259,10 @@ defmodule PetalBoilerplate.CatalogSQLite do
     end
   end
 
-  defp active_catalog_digest(expected_snapshot, :history_and_exact) do
-    case LLMDB.snapshot() do
-      %{
-        filters: %{allow: :all, deny: deny},
-        meta: %{source_snapshot_id: ^expected_snapshot, digest: digest}
-      }
-      when deny in [%{}, []] and is_binary(digest) ->
-        if Application.get_env(:llm_db, :custom, %{}) in [%{}, []] do
-          {:ok, digest}
-        else
-          {:error, :catalog_customized}
-        end
-
-      _other ->
-        {:error, :catalog_filtered}
-    end
-  end
-
-  defp active_catalog_digest(expected_snapshot, :history) do
-    case LLMDB.snapshot() do
-      %{meta: %{source_snapshot_id: ^expected_snapshot, digest: digest}} when is_binary(digest) ->
-        {:ok, digest}
-
-      _other ->
-        {:error, :catalog_identity_mismatch}
+  defp active_catalog_digest(expected_snapshot, _mode) do
+    case PetalBoilerplate.CatalogArtifact.revision() do
+      %{snapshot_id: ^expected_snapshot, digest: digest} when is_binary(digest) -> {:ok, digest}
+      _other -> {:error, :catalog_identity_mismatch}
     end
   end
 

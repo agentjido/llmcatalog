@@ -1,6 +1,7 @@
 defmodule PetalBoilerplate.CatalogArtifact do
   @moduledoc false
 
+  @catalog {__MODULE__, :catalog}
   @manifest "catalog-manifest.json"
   @asset "catalog-full.json"
   @origin "https://github.com/agentjido/llmdb/releases/download"
@@ -16,8 +17,16 @@ defmodule PetalBoilerplate.CatalogArtifact do
 
     case File.read(Path.join(dir, @manifest)) do
       {:ok, raw} -> load_pinned(raw, dir)
-      {:error, :enoent} -> load_packaged()
+      {:error, :enoent} -> load_without_manifest()
       {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp load_without_manifest do
+    if Code.ensure_loaded?(LLMDB.Archive) do
+      {:error, :missing_catalog_manifest}
+    else
+      load_packaged()
     end
   end
 
@@ -46,23 +55,87 @@ defmodule PetalBoilerplate.CatalogArtifact do
          {:ok, %{size: ^size}} <- File.stat(path),
          {:ok, content} <- File.read(path),
          :ok <- verify(content, manifest),
-         {:ok, %{meta: %{source_snapshot_id: ^id}}} <-
-           LLMDB.load(snapshot_source: {:file, path}, allow: :all, deny: %{}, custom: %{}) do
-      :ok
+         {:ok, %{snapshot_id: ^id} = catalog} <- decode(content, path) do
+      install(catalog, manifest["sha256"])
     else
       {:ok, _mismatch} -> {:error, :catalog_identity_mismatch}
       error -> error
     end
   end
 
-  defp load_packaged do
-    case LLMDB.load() do
-      {:ok, _snapshot} ->
-        :ok
+  defp decode(content, path) do
+    if Code.ensure_loaded?(LLMDB.Archive) do
+      apply(LLMDB.Archive, :decode, [content])
+    else
+      with {:ok, %{meta: meta}} <-
+             apply(LLMDB, :load, [
+               [snapshot_source: {:file, path}, allow: :all, deny: %{}, custom: %{}]
+             ]) do
+        {:ok,
+         %{
+           providers: LLMDB.providers(),
+           models: LLMDB.models(),
+           generated_at: meta.source_generated_at,
+           snapshot_id: meta.source_snapshot_id
+         }}
+      end
+    end
+  end
 
-      {:error, _reason} ->
-        {:ok, _snapshot} = LLMDB.load_empty()
-        :ok
+  defp load_packaged do
+    revision =
+      if function_exported?(LLMDB, :loaded_catalog_revision, 0) do
+        apply(LLMDB, :loaded_catalog_revision, [])
+      else
+        {:ok, %{meta: meta}} = apply(LLMDB, :load, [])
+        %{snapshot_id: meta.source_snapshot_id, generated_at: meta.source_generated_at}
+      end
+
+    install(
+      Map.merge(revision, %{models: LLMDB.models(), providers: LLMDB.providers()}),
+      revision.snapshot_id
+    )
+  end
+
+  defp install(catalog, digest) do
+    models = Map.new(catalog.models, &{{Atom.to_string(&1.provider), &1.id}, &1})
+    :persistent_term.put(@catalog, Map.merge(catalog, %{exact: models, digest: digest}))
+    :ok
+  end
+
+  def models, do: :persistent_term.get(@catalog).models
+  def providers, do: :persistent_term.get(@catalog).providers
+
+  def revision do
+    Map.take(:persistent_term.get(@catalog), [:snapshot_id, :generated_at, :digest])
+  end
+
+  def exact(provider, id) do
+    %{exact: models, snapshot_id: revision} = :persistent_term.get(@catalog)
+
+    case Map.fetch(models, {provider, id}) do
+      {:ok, model} -> {:ok, model, revision}
+      :error -> {:error, :not_found}
+    end
+  end
+
+  def model(spec) do
+    with [provider, id] <- String.split(spec, ":", parts: 2) do
+      case exact(provider, id) do
+        {:ok, model, _revision} ->
+          {:ok, model}
+
+        {:error, :not_found} ->
+          case Enum.find(
+                 models(),
+                 &(Atom.to_string(&1.provider) == provider and id in (&1.aliases || []))
+               ) do
+            nil -> {:error, :not_found}
+            model -> {:ok, model}
+          end
+      end
+    else
+      _ -> {:error, :not_found}
     end
   end
 

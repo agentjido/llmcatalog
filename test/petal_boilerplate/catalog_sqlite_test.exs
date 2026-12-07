@@ -21,7 +21,7 @@ defmodule PetalBoilerplate.CatalogSQLiteTest do
     conn: conn,
     tmp_dir: dir
   } do
-    snapshot_id = LLMDB.snapshot().meta.source_snapshot_id
+    snapshot_id = PetalBoilerplate.CatalogArtifact.revision().snapshot_id
     {previous, previous_manifest} = fixture(dir, snapshot_id, "history-1")
     {candidate, candidate_manifest} = fixture(dir, snapshot_id, "history-2")
 
@@ -83,7 +83,7 @@ defmodule PetalBoilerplate.CatalogSQLiteTest do
   end
 
   test "the first installed generation can roll back to JSON", %{tmp_dir: dir} do
-    snapshot_id = LLMDB.snapshot().meta.source_snapshot_id
+    snapshot_id = PetalBoilerplate.CatalogArtifact.revision().snapshot_id
     {candidate, manifest} = fixture(dir, snapshot_id, "first-history")
 
     assert :ok = CatalogSQLite.activate(candidate, manifest, :history_and_exact)
@@ -98,7 +98,7 @@ defmodule PetalBoilerplate.CatalogSQLiteTest do
   end
 
   test "rejects a file replaced between verification and opening", %{tmp_dir: dir} do
-    snapshot_id = LLMDB.snapshot().meta.source_snapshot_id
+    snapshot_id = PetalBoilerplate.CatalogArtifact.revision().snapshot_id
     replacement_dir = Path.join(dir, "replacement")
     File.mkdir!(replacement_dir)
 
@@ -122,30 +122,31 @@ defmodule PetalBoilerplate.CatalogSQLiteTest do
              )
   end
 
-  test "falls back to JSON when the active catalog view is filtered or customized", %{
+  test "falls back to JSON when the verified catalog changes", %{
     conn: conn,
     tmp_dir: dir
   } do
-    original = LLMDB.snapshot()
-    snapshot_id = original.meta.source_snapshot_id
+    key = {PetalBoilerplate.CatalogArtifact, :catalog}
+    original = :persistent_term.get(key)
+    snapshot_id = original.snapshot_id
     {candidate, manifest} = fixture(dir, snapshot_id, "filtered-check")
 
     assert :ok = CatalogSQLite.activate(candidate, manifest, :history_and_exact)
     assert {:ok, %{"id" => "model/v1"}, ^snapshot_id} = CatalogSQLite.exact("openai", "model/v1")
 
     try do
-      {:ok, _} = LLMDB.load(deny: %{openai: ["model/v1"]})
+      :persistent_term.put(key, %{original | digest: "another-catalog"})
       assert :disabled = CatalogSQLite.exact("openai", "model/v1")
 
       assert %{"code" => "model_not_found"} =
                json_response(get(conn, "/api/v1/models/openai/model/v1"), 404)
     after
-      {:ok, _} = LLMDB.load(allow: :all, deny: %{}, custom: %{})
+      :persistent_term.put(key, original)
     end
   end
 
   test "decodes malformed SQLite rows in the caller without crashing the server", %{tmp_dir: dir} do
-    snapshot_id = LLMDB.snapshot().meta.source_snapshot_id
+    snapshot_id = PetalBoilerplate.CatalogArtifact.revision().snapshot_id
     path = Path.join(dir, "bad-json.sqlite")
     manifest = path <> ".manifest.json"
     assert {:ok, db} = Sqlite3.open(path)

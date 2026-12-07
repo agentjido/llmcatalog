@@ -27,7 +27,7 @@ defmodule PetalBoilerplate.CatalogArtifactTest do
       sha256: String.duplicate("b", 64)
     }
 
-    snapshot_id = LLMDB.snapshot().meta.source_snapshot_id
+    snapshot_id = PetalBoilerplate.CatalogArtifact.revision().snapshot_id
     path = Path.join(dir, "catalog-manifest.json")
     File.write!(path, Jason.encode!(manifest))
     assert {:error, :invalid_catalog_manifest} = CatalogArtifact.load()
@@ -45,6 +45,6 @@ defmodule PetalBoilerplate.CatalogArtifactTest do
 
     File.write!(asset, "abc")
     assert {:error, :catalog_digest_mismatch} = CatalogArtifact.load()
-    assert LLMDB.snapshot().meta.source_snapshot_id == snapshot_id
+    assert PetalBoilerplate.CatalogArtifact.revision().snapshot_id == snapshot_id
   end
 end

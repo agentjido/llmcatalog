@@ -10,7 +10,7 @@ defmodule PetalBoilerplateWeb.ModelMetadataControllerTest do
              "model" => %{"id" => "openai/gpt-3.5-turbo-0613", "provider" => "openrouter"} = model
            } = json_response(conn, 200)
 
-    assert snapshot_id == LLMDB.snapshot().meta.source_snapshot_id
+    assert snapshot_id == PetalBoilerplate.CatalogArtifact.revision().snapshot_id
     refute Map.has_key?(model, "execution")
     refute Map.has_key?(model, "base_url")
   end
@@ -52,7 +52,7 @@ defmodule PetalBoilerplateWeb.ModelMetadataControllerTest do
                } = model
            } = json_response(file, 200)
 
-    assert snapshot_id == LLMDB.snapshot().meta.source_snapshot_id
+    assert snapshot_id == PetalBoilerplate.CatalogArtifact.revision().snapshot_id
     refute Map.has_key?(model, "base_url")
     refute Map.has_key?(model, "extra")
 

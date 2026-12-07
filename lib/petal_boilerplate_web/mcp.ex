@@ -213,7 +213,7 @@ defmodule PetalBoilerplateWeb.MCP do
     limit = normalize_limit(arguments["limit"])
 
     structured_content =
-      LLMDB.models()
+      PetalBoilerplate.CatalogArtifact.models()
       |> filter_by_provider(arguments["provider"])
       |> filter_by_capabilities(arguments["capabilities"])
       |> filter_by_cost(arguments["max_cost_input"], arguments["max_cost_output"])
@@ -226,7 +226,7 @@ defmodule PetalBoilerplateWeb.MCP do
   end
 
   defp execute_tool("get_model", %{"spec" => spec}, output_schema) do
-    case LLMDB.model(spec) do
+    case PetalBoilerplate.CatalogArtifact.model(spec) do
       {:ok, model} ->
         validated_tool_result(%{model: serialize_model(model)}, output_schema)
 
@@ -236,15 +236,17 @@ defmodule PetalBoilerplateWeb.MCP do
   end
 
   defp execute_tool("list_providers", %{}, output_schema) do
+    models = PetalBoilerplate.CatalogArtifact.models()
+
     structured_content = %{
       providers:
-        LLMDB.providers()
+        PetalBoilerplate.CatalogArtifact.providers()
         |> Enum.map(fn provider ->
           %{
             id: provider.id,
             name: provider.name || Phoenix.Naming.humanize(provider.id),
             base_url: provider.base_url,
-            model_count: length(LLMDB.models(provider.id))
+            model_count: Enum.count(models, &(&1.provider == provider.id))
           }
         end)
     }

@@ -1,7 +1,7 @@
 defmodule PetalBoilerplateWeb.ModelMetadataController do
   use PetalBoilerplateWeb, :controller
 
-  alias PetalBoilerplate.CatalogSQLite
+  alias PetalBoilerplate.{CatalogArtifact, CatalogSQLite}
   alias PetalBoilerplateWeb.APIProblem
   alias PetalBoilerplateWeb.ModelDefinition
 
@@ -64,30 +64,5 @@ defmodule PetalBoilerplateWeb.ModelMetadataController do
     end
   end
 
-  defp read_loaded_model(provider, id) do
-    with {:ok, provider_key} <- LLMDB.Spec.parse_provider(provider),
-         ^provider <- Atom.to_string(provider_key),
-         {:ok, model, snapshot_id} <- loaded_model_by_id(provider_key, id) do
-      {:ok, model, snapshot_id}
-    else
-      _error -> {:error, :not_found}
-    end
-  end
-
-  defp loaded_model_by_id(provider, id) do
-    if function_exported?(LLMDB, :model, 3) do
-      with {:ok, model, %{snapshot_id: snapshot_id}} <-
-             apply(LLMDB, :model, [provider, id, [match: :exact, with_revision: true]]) do
-        {:ok, model, snapshot_id}
-      end
-    else
-      with %{meta: %{source_snapshot_id: snapshot_id}, models_by_key: models}
-           when is_binary(snapshot_id) <- LLMDB.snapshot(),
-           %LLMDB.Model{} = model <- Map.get(models, {provider, id}) do
-        {:ok, model, snapshot_id}
-      else
-        _error -> {:error, :not_found}
-      end
-    end
-  end
+  defp read_loaded_model(provider, id), do: CatalogArtifact.exact(provider, id)
 end

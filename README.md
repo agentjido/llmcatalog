@@ -31,6 +31,12 @@ end
 
 This site consumes the published Hex release in [`mix.exs`](mix.exs), with the committed lockfile pinning the exact `llm_db` build. On startup, the app syncs the matching published history bundle into a local cache so the history UI and API stay available.
 
+To test the 2027 roadmap locally, set `LLMDB_CHECKOUT` to the absolute path of
+the LLMDB checkout. Set the same variable for `mix deps.get` and subsequent
+Mix commands. The site uses the checkout's `archive/` package for full snapshots
+and history. The published site dependency can move to 2027 once Hex has both
+`llm_db` and `llm_db_archive` and the site has a matching full catalog pin.
+
 ### Full catalog release
 
 `mix catalog.pin --update` takes the exact Hex version from `mix.lock` and
