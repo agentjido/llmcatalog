@@ -47,9 +47,9 @@ defmodule PetalBoilerplateWeb.ModelMetadataController do
   end
 
   defp loaded_model_by_id(provider, id) do
-    if function_exported?(LLMDB, :loaded_model_by_id, 2) do
+    if function_exported?(LLMDB, :model, 3) do
       with {:ok, model, %{snapshot_id: snapshot_id}} <-
-             apply(LLMDB, :loaded_model_by_id, [provider, id]) do
+             apply(LLMDB, :model, [provider, id, [match: :exact, with_revision: true]]) do
         {:ok, model, snapshot_id}
       end
     else
