@@ -1845,6 +1845,12 @@ defmodule PetalBoilerplateWeb.ModelComponents do
                 <.icon name="hero-check" class="h-3 w-3 spec-check-icon hidden" />
               </button>
             </div>
+            <.link
+              href={PublicRoutes.model_definition_path(@model.provider, @model.model_id)}
+              class="mt-2 inline-block text-xs underline"
+            >
+              Download model JSON
+            </.link>
           </div>
 
           <%= if has_modalities?(@model) do %>
