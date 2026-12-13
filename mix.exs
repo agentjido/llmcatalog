@@ -34,7 +34,7 @@ defmodule PetalBoilerplate.MixProject do
   defp catalog_dependencies do
     case System.get_env("LLMDB_CHECKOUT") do
       nil ->
-        [{:llm_db, ">= 2026.12.0 and < 2028.0.0"}]
+        [{:llm_db, "~> 2026.12"}]
 
       path ->
         [{:llm_db, path: path, override: true}]
@@ -91,6 +91,7 @@ defmodule PetalBoilerplate.MixProject do
       # Dev & test
       {:phoenix_live_reload, "~> 1.6", only: [:dev, :test]},
       {:floki, "~> 0.35", only: [:dev, :test]},
+      {:jsv, "~> 0.28.3", only: :test},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:rename_project, "~> 0.1.0", only: :dev}
     ] ++ catalog_dependencies()

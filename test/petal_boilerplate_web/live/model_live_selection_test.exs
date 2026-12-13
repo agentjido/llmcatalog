@@ -4,6 +4,13 @@ defmodule PetalBoilerplateWeb.ModelLiveSelectionTest do
   alias PetalBoilerplate.Catalog
   alias PetalBoilerplateWeb.PublicRoutes
 
+  test "the pinned catalog shows Astra and its model download", %{conn: conn} do
+    {:ok, view, html} = live(conn, "/models/openai/gpt-6.3-astra")
+    assert html =~ "GPT-6.3 Astra"
+    path = PublicRoutes.model_definition_path("openai", "gpt-6.3-astra")
+    assert has_element?(view, ~s(a[href="#{path}"]), "Download model JSON")
+  end
+
   test "selected models render in the comparison modal via direct lookup ids", %{conn: conn} do
     {:ok, view, html} = live(conn, "/")
 

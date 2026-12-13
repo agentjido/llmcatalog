@@ -26,7 +26,7 @@ defmodule PetalBoilerplate.CatalogArtifact do
   end
 
   defp load_without_manifest do
-    if direct_release?(release_version()) do
+    if direct_release?() do
       {:error, :missing_catalog_manifest}
     else
       load_packaged()
@@ -41,7 +41,7 @@ defmodule PetalBoilerplate.CatalogArtifact do
          {:ok, manifest} <- parse_manifest(raw, version),
          {:ok, content} <- download(version, @asset, manifest["bytes"]),
          {:ok, document} <- verify(content, manifest),
-         :ok <- validate_release(content, document, version),
+         :ok <- validate_release(content, document),
          :ok <- write_atomic(Path.join(dir, @asset), content) do
       write_atomic(Path.join(dir, @manifest), raw)
     else
@@ -60,7 +60,7 @@ defmodule PetalBoilerplate.CatalogArtifact do
          {:ok, %{size: ^size}} <- File.stat(path),
          {:ok, content} <- File.read(path),
          {:ok, document} <- verify(content, manifest),
-         {:ok, %{snapshot_id: ^id} = catalog} <- decode(document, path, version) do
+         {:ok, %{snapshot_id: ^id} = catalog} <- decode(document, path) do
       install(catalog, manifest["sha256"])
     else
       {:ok, _mismatch} -> {:error, :catalog_identity_mismatch}
@@ -70,24 +70,21 @@ defmodule PetalBoilerplate.CatalogArtifact do
 
   defp release_version, do: to_string(Application.spec(:llm_db, :vsn))
 
-  defp direct_release?(version) do
-    case Integer.parse(version) do
-      {year, "." <> _rest} -> year >= 2027
-      _ -> false
-    end
+  defp direct_release? do
+    Code.ensure_loaded?(LLMDB) and function_exported?(LLMDB, :loaded_catalog_revision, 0)
   end
 
-  defp validate_release(content, document, version) do
+  defp validate_release(content, document) do
     decoded =
-      if direct_release?(version),
+      if direct_release?(),
         do: decode_release(document),
         else: apply(LLMDB.Snapshot, :decode, [content])
 
     with {:ok, _catalog} <- decoded, do: :ok
   end
 
-  defp decode(document, path, version) do
-    if direct_release?(version), do: decode_release(document), else: decode_legacy(path)
+  defp decode(document, path) do
+    if direct_release?(), do: decode_release(document), else: decode_legacy(path)
   end
 
   defp decode_legacy(path) do
@@ -168,13 +165,8 @@ defmodule PetalBoilerplate.CatalogArtifact do
   end
 
   defp load_packaged do
-    revision =
-      if function_exported?(LLMDB, :loaded_catalog_revision, 0) do
-        apply(LLMDB, :loaded_catalog_revision, [])
-      else
-        {:ok, %{meta: meta}} = apply(LLMDB, :load, [])
-        %{snapshot_id: meta.source_snapshot_id, generated_at: meta.source_generated_at}
-      end
+    {:ok, %{meta: meta}} = apply(LLMDB, :load, [])
+    revision = %{snapshot_id: meta.source_snapshot_id, generated_at: meta.source_generated_at}
 
     install(
       Map.merge(revision, %{models: LLMDB.models(), providers: LLMDB.providers()}),

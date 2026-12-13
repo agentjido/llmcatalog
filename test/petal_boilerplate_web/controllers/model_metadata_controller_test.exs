@@ -22,6 +22,42 @@ defmodule PetalBoilerplateWeb.ModelMetadataControllerTest do
              json_response(conn, 200)
   end
 
+  test "keeps exact IDs and status in downloaded definitions", %{conn: conn} do
+    for {provider, id, fields} <- [
+          {"openai", "gpt-6.3-astra", %{"provider_model_id" => "gpt-6.3-astra"}},
+          {"moneo", "Claude Haiku 5.5", %{}},
+          {"amazon_bedrock", "amazon.nova-sonic-v1:0", %{"retired" => true}},
+          {"302ai", "MiniMax-M1", %{"catalog_only" => true}}
+        ] do
+      path = PetalBoilerplateWeb.PublicRoutes.model_definition_path(provider, id)
+
+      assert %{"model" => %{"provider" => ^provider, "id" => ^id} = model} =
+               json_response(get(conn, path), 200)
+
+      assert Map.take(model, Map.keys(fields)) == fields
+    end
+
+    assert json_response(get(conn, "/api/v1/models/openai/unknown?format=definition"), 404)
+  end
+
+  @tag timeout: 120_000
+  test "every downloadable definition satisfies the published schema" do
+    schema = "priv/schemas/model-v1.json" |> File.read!() |> Jason.decode!() |> JSV.build!()
+    revision = PetalBoilerplate.CatalogArtifact.revision().snapshot_id
+    models = PetalBoilerplate.CatalogArtifact.models()
+    assert models != []
+
+    for model <- models do
+      document =
+        model
+        |> PetalBoilerplateWeb.ModelDefinition.project(revision)
+        |> Jason.encode!()
+        |> Jason.decode!()
+
+      assert {:ok, _} = JSV.validate(document, schema)
+    end
+  end
+
   test "returns a clear miss", %{conn: conn} do
     assert json_response(get(conn, "/api/v1/models/openai/no-such-model"), 404)
   end
