@@ -30,6 +30,8 @@ defmodule PetalBoilerplate.Application do
         {Finch, name: PetalBoilerplate.Finch},
         # Enforce and describe the public API request quota
         PetalBoilerplateWeb.APIRateLimiter,
+        {PetalBoilerplate.CatalogSQLite,
+         Application.get_env(:petal_boilerplate, :catalog_sqlite)},
         # Refresh external model ranks without blocking page requests
         PetalBoilerplate.Catalog.Trending,
         # Start OG image cache (uses Image/libvips for SVG->PNG)

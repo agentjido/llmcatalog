@@ -20,6 +20,23 @@ if System.get_env("PHX_SERVER") do
   config :petal_boilerplate, PetalBoilerplateWeb.Endpoint, server: true
 end
 
+if dir = System.get_env("LLMDB_CATALOG_DIR") do
+  config :petal_boilerplate, :catalog_artifact_dir, Path.expand(dir)
+end
+
+if path = System.get_env("CATALOG_SQLITE_PATH") do
+  mode =
+    case System.get_env("CATALOG_SQLITE_MODE", "history") do
+      "history" -> :history
+      "history_and_exact" -> :history_and_exact
+      value -> raise "Invalid CATALOG_SQLITE_MODE: #{inspect(value)}"
+    end
+
+  config :petal_boilerplate,
+         :catalog_sqlite,
+         {path, System.get_env("CATALOG_SQLITE_MANIFEST", path <> ".manifest.json"), mode}
+end
+
 if config_env() != :test do
   seo_indexing_enabled =
     System.get_env("SEO_INDEXING_ENABLED", "false")

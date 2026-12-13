@@ -39,6 +39,17 @@ defmodule PetalBoilerplateWeb.PublicRoutes do
     "/models/#{encoded_provider}/#{encoded_model_id}"
   end
 
+  def model_definition_path(provider, model_id) do
+    segments =
+      Enum.map_join(
+        String.split(model_id, "/"),
+        "/",
+        &URI.encode(&1, fn char -> URI.char_unreserved?(char) end)
+      )
+
+    "/api/v1/models/#{provider}/#{segments}?format=definition"
+  end
+
   @spec model_markdown_path(map() | atom() | String.t(), String.t() | nil) :: String.t()
   def model_markdown_path(model, model_id \\ nil)
 

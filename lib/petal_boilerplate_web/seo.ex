@@ -684,12 +684,9 @@ defmodule PetalBoilerplateWeb.SEO do
   end
 
   defp catalog_modified_on do
-    with %{meta: meta} when is_map(meta) <- LLMDB.Store.snapshot(),
-         value when is_binary(value) <-
-           Map.get(meta, :source_generated_at) || Map.get(meta, "source_generated_at") do
-      parse_date(value)
-    else
-      _other -> nil
+    case PetalBoilerplate.CatalogArtifact.revision() do
+      %{generated_at: value} when is_binary(value) -> parse_date(value)
+      _ -> nil
     end
   end
 

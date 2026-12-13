@@ -1,28 +1,25 @@
 defmodule PetalBoilerplate.HistorySmokeTest do
   use ExUnit.Case, async: false
+  alias PetalBoilerplate.History
 
   @moduletag :tmp_dir
 
   setup %{tmp_dir: tmp_dir} do
     history_dir = Path.join(tmp_dir, "runtime")
     previous_dir = System.get_env("LLMDB_HISTORY_DIR")
-    previous_history = Application.fetch_env(:llm_db, :history_dir)
     previous_bundle = Application.fetch_env(:petal_boilerplate, :bundled_history_dir)
     previous_req = Req.default_options()
 
     System.put_env("LLMDB_HISTORY_DIR", history_dir)
     Application.put_env(:petal_boilerplate, :bundled_history_dir, Path.join(tmp_dir, "absent"))
-    LLMDB.History.clear_cache()
 
     on_exit(fn ->
       if previous_dir,
         do: System.put_env("LLMDB_HISTORY_DIR", previous_dir),
         else: System.delete_env("LLMDB_HISTORY_DIR")
 
-      restore_env(:llm_db, :history_dir, previous_history)
       restore_env(:petal_boilerplate, :bundled_history_dir, previous_bundle)
       Req.default_options(previous_req)
-      LLMDB.History.clear_cache()
     end)
 
     %{history_dir: history_dir}
@@ -41,27 +38,45 @@ defmodule PetalBoilerplate.HistorySmokeTest do
     Req.default_options(plug: &rate_limited/1)
 
     assert {:error, {:http_status, 403, _}} =
-             PetalBoilerplate.History.configure_runtime_bundle()
+             History.configure_runtime_bundle()
 
-    refute LLMDB.History.available?()
+    refute History.available?()
   end
 
-  test "llm_db is pinned to a Hex release and runtime history artifacts are available" do
+  test "runtime history artifacts install from a verified archive" do
     Req.default_options(plug: &history_response/1)
-    assert :ok = PetalBoilerplate.History.configure_runtime_bundle()
+    assert :ok = History.configure_runtime_bundle()
 
-    lock = Mix.Dep.Lock.read()
-    assert {:hex, :llm_db, version, _checksum, _managers, _deps, "hexpm", _hash} = lock[:llm_db]
-    assert {:ok, _version} = Version.parse(version)
-
-    meta_path = Path.join(PetalBoilerplate.History.history_dir(), "meta.json")
+    meta_path = Path.join(History.history_dir(), "meta.json")
     assert File.exists?(meta_path)
-    assert LLMDB.History.available?()
-    assert {:ok, meta} = PetalBoilerplate.History.meta()
+    assert History.available?()
+    assert {:ok, meta} = History.meta()
     assert is_binary(meta["generated_at"])
     assert meta["range_kind"] in ["commits", "snapshots"]
     assert is_binary(meta["from_ref"])
     assert is_binary(meta["to_ref"])
+    assert {:ok, [%{"event_id" => "renamed"}, %{"event_id" => "added"}]} = History.recent()
+
+    assert {:ok, [%{"event_id" => "added"}, %{"event_id" => "renamed"}]} =
+             History.timeline(:openai, "new-model")
+  end
+
+  test "a mismatched archive leaves the verified checkpoint available" do
+    Req.default_options(plug: &history_response/1)
+    assert :ok = History.configure_runtime_bundle()
+
+    Req.default_options(
+      plug: fn
+        %{host: "history.test", request_path: "/meta"} = conn ->
+          Req.Test.json(conn, Map.put(history_meta(), "to_snapshot_id", "different-snapshot"))
+
+        conn ->
+          history_response(conn)
+      end
+    )
+
+    assert {:error, :history_release_mismatch} = History.configure_runtime_bundle()
+    assert {:ok, %{"to_snapshot_id" => "current-test-snapshot"}} = History.meta()
   end
 
   defp history_response(%{request_path: "/repos/agentjido/llmdb/releases"} = conn) do
@@ -95,7 +110,10 @@ defmodule PetalBoilerplate.HistorySmokeTest do
       :ok =
         :erl_tar.create(
           String.to_charlist(archive),
-          [{~c"meta.json", Jason.encode!(history_meta())}],
+          [
+            {~c"./meta.json", Jason.encode!(history_meta())},
+            {~c"./events/2026.ndjson", history_events()}
+          ],
           [:compressed]
         )
 
@@ -108,8 +126,31 @@ defmodule PetalBoilerplate.HistorySmokeTest do
   defp history_meta do
     %{
       "generated_at" => "2026-11-28T00:00:00Z",
+      "range_kind" => "snapshots",
+      "events_written" => 2,
+      "event_count" => 2,
+      "year_files" => ["2026.ndjson"],
       "from_snapshot_id" => "previous-test-snapshot",
       "to_snapshot_id" => "current-test-snapshot"
     }
+  end
+
+  defp history_events do
+    [
+      %{
+        "event_id" => "added",
+        "type" => "model_added",
+        "captured_at" => "2026-11-27T00:00:00Z",
+        "model_key" => "openai:old-model"
+      },
+      %{
+        "event_id" => "renamed",
+        "type" => "model_updated",
+        "captured_at" => "2026-11-28T00:00:00Z",
+        "model_key" => "openai:new-model",
+        "lineage_key" => "openai:old-model"
+      }
+    ]
+    |> Enum.map_join(&[Jason.encode!(&1), "\n"])
   end
 end

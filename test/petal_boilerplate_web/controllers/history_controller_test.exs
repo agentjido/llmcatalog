@@ -67,6 +67,16 @@ defmodule PetalBoilerplateWeb.HistoryControllerTest do
     def recent(_limit), do: {:error, :invalid_limit}
   end
 
+  defmodule HistoryGenerationStub do
+    def recent_with_meta(_limit), do: read_generation()
+    def timeline_with_meta(_provider, _model_id, _limit), do: read_generation()
+
+    defp read_generation do
+      event = %{"type" => "removed", "snapshot_to" => "active-revision"}
+      {:ok, [event], %{"to_snapshot_id" => "active-revision"}}
+    end
+  end
+
   setup do
     original_history_module = Application.get_env(:petal_boilerplate, :history_module)
 
@@ -195,6 +205,19 @@ defmodule PetalBoilerplateWeb.HistoryControllerTest do
     conn = get(conn, "/api/history/openai/gpt-4o")
 
     assert %{"error" => "history_unavailable"} = json_response(conn, 503)
+  end
+
+  test "returns events and metadata from the same generation for archived offers", %{conn: conn} do
+    Application.put_env(:petal_boilerplate, :history_module, HistoryGenerationStub)
+
+    for path <- ["/api/history/recent", "/api/history/archive/namespace/model:beta"] do
+      assert %{
+               "events" => [%{"type" => "removed", "snapshot_to" => revision}],
+               "meta" => %{"to_snapshot_id" => revision}
+             } = json_response(get(conn, path), 200)
+
+      assert revision == "active-revision"
+    end
   end
 
   test "request audit plug emits attribution for history paths" do

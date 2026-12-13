@@ -14,17 +14,20 @@ defmodule PetalBoilerplate.HistoryTest do
     history_dir = Path.join([root, "missing", "nested", "runtime"])
     original_history_dir = System.get_env("LLMDB_HISTORY_DIR")
     original_bundled_dir = Application.get_env(:petal_boilerplate, :bundled_history_dir)
-    original_llm_db_history_dir = Application.get_env(:llm_db, :history_dir)
 
     File.mkdir_p!(bundled_dir)
-    File.write!(Path.join(bundled_dir, "meta.json"), Jason.encode!(%{"to_snapshot_id" => "test"}))
+
+    File.write!(
+      Path.join(bundled_dir, "meta.json"),
+      Jason.encode!(%{"to_snapshot_id" => "test", "events_written" => 0})
+    )
+
     System.put_env("LLMDB_HISTORY_DIR", history_dir)
     Application.put_env(:petal_boilerplate, :bundled_history_dir, bundled_dir)
 
     on_exit(fn ->
       restore_system_env("LLMDB_HISTORY_DIR", original_history_dir)
       restore_app_env(:petal_boilerplate, :bundled_history_dir, original_bundled_dir)
-      restore_app_env(:llm_db, :history_dir, original_llm_db_history_dir)
       File.rm_rf(root)
     end)
 
@@ -46,7 +49,7 @@ defmodule PetalBoilerplate.HistoryTest do
 
     File.write!(
       Path.join(history_dir, "meta.json"),
-      Jason.encode!(%{"to_snapshot_id" => "newer"})
+      Jason.encode!(%{"to_snapshot_id" => "newer", "events_written" => 0})
     )
 
     assert history_dir == History.configure_runtime_directory()

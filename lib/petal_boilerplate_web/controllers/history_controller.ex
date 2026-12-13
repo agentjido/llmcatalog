@@ -13,10 +13,9 @@ defmodule PetalBoilerplateWeb.HistoryController do
     model_id = join_model_id(id_parts)
     model_key = "#{provider}:#{model_id}"
     limit = Map.get(params, "limit", @default_model_limit)
-    history = history_module()
 
-    with {:ok, events} <- history.timeline(provider, model_id, limit),
-         {:ok, meta} <- history.meta() do
+    with {:ok, events, meta} <-
+           read_history(:timeline, :timeline_with_meta, [provider, model_id, limit]) do
       if events == [] and is_nil(Catalog.find_model(provider, model_id)) do
         APIProblem.respond(
           conn,
@@ -48,10 +47,8 @@ defmodule PetalBoilerplateWeb.HistoryController do
 
   def recent(conn, params) do
     limit = Map.get(params, "limit", @default_recent_limit)
-    history = history_module()
 
-    with {:ok, events} <- history.recent(limit),
-         {:ok, meta} <- history.meta() do
+    with {:ok, events, meta} <- read_history(:recent, :recent_with_meta, [limit]) do
       json(conn, %{
         schema_version: schema_version(events),
         recent: true,
@@ -105,6 +102,19 @@ defmodule PetalBoilerplateWeb.HistoryController do
 
   defp history_module do
     Application.get_env(:petal_boilerplate, :history_module, PetalBoilerplate.History)
+  end
+
+  defp read_history(query, query_with_meta, args) do
+    history = history_module()
+
+    if Code.ensure_loaded?(history) and function_exported?(history, query_with_meta, length(args)) do
+      apply(history, query_with_meta, args)
+    else
+      with {:ok, events} <- apply(history, query, args),
+           {:ok, meta} <- history.meta() do
+        {:ok, events, meta}
+      end
+    end
   end
 
   defp put_noindex_header(conn, _opts) do
