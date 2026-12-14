@@ -86,16 +86,13 @@
       >
         <span><strong class="font-semibold text-foreground">{format_number(
           @provider_page.model_count
-        )}</strong>
-        records</span>
+        )}</strong> records</span>
         <span><strong class="font-semibold text-foreground">{format_number(
           @provider_page.active_count
-        )}</strong>
-        active</span>
+        )}</strong> active</span>
         <span><strong class="font-semibold text-foreground">{format_number(
           @provider_page.dated_model_count
-        )}</strong>
-        release dates</span>
+        )}</strong> release dates</span>
         <span :if={@provider_page.last_updated}>
           Updated
           <time datetime={@provider_page.last_updated}>{@provider_page.last_updated}</time>

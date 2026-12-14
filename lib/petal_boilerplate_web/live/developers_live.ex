@@ -120,8 +120,7 @@ defmodule PetalBoilerplateWeb.DevelopersLive do
             A breaking request or response change requires a new major path. The former
             <code>/api/history</code>
             routes remain as deprecated compatibility aliases and send <code>Deprecation</code>
-            and <code>Link: rel="successor-version"</code>
-            headers. No removal date is scheduled.
+            and <code>Link: rel="successor-version"</code> headers. No removal date is scheduled.
           </p>
         </.section>
 
