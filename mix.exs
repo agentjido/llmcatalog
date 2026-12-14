@@ -59,7 +59,7 @@ defmodule PetalBoilerplate.MixProject do
        app: false,
        compile: false,
        sparse: "optimized"},
-      {:image, "~> 0.54"},
+      {:image, "~> 1.2"},
 
       # Assets
       {:esbuild, "~> 0.9", runtime: Mix.env() == :dev},
