@@ -61,6 +61,21 @@ defmodule PetalBoilerplate.HistorySmokeTest do
              History.timeline(:openai, "new-model")
   end
 
+  test "invalid metadata cannot install a history archive" do
+    Req.default_options(
+      plug: fn
+        %{host: "history.test", request_path: "/meta"} = conn ->
+          Plug.Conn.send_resp(conn, 200, "invalid JSON")
+
+        conn ->
+          history_response(conn)
+      end
+    )
+
+    assert {:error, :invalid_history_release} = History.configure_runtime_bundle()
+    refute History.available?()
+  end
+
   test "a mismatched archive leaves the verified checkpoint available" do
     Req.default_options(plug: &history_response/1)
     assert :ok = History.configure_runtime_bundle()
@@ -99,7 +114,9 @@ defmodule PetalBoilerplate.HistorySmokeTest do
   end
 
   defp history_response(%{host: "history.test", request_path: "/meta"} = conn) do
-    Req.Test.json(conn, history_meta())
+    conn
+    |> Plug.Conn.put_resp_content_type("application/octet-stream")
+    |> Plug.Conn.send_resp(200, Jason.encode!(history_meta()))
   end
 
   defp history_response(%{host: "history.test", request_path: "/archive"} = conn) do

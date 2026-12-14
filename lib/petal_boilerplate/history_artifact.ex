@@ -29,10 +29,12 @@ defmodule PetalBoilerplate.HistoryArtifact do
          {:ok, releases} when is_list(releases) <-
            fetch(@api, api_options(params: [per_page: 100, page: 1])),
          {:ok, {meta_url, archive_url}} <- latest_assets(releases),
+         {:ok, bytes} when is_binary(bytes) <- fetch(meta_url, decode_body: false),
          {:ok, %{"to_snapshot_id" => id} = meta} when is_binary(id) and id != "" <-
-           fetch(meta_url) do
+           Jason.decode(bytes) do
       {:ok, {meta, archive_url}}
     else
+      {:error, %Jason.DecodeError{}} -> {:error, :invalid_history_release}
       {:ok, _invalid} -> {:error, :invalid_history_release}
       error -> error
     end
@@ -114,7 +116,7 @@ defmodule PetalBoilerplate.HistoryArtifact do
 
   defp asset_pair(_), do: nil
 
-  defp fetch(url, opts \\ []) do
+  defp fetch(url, opts) do
     case Req.get(url, opts) do
       {:ok, %{status: 200, body: body}} -> {:ok, body}
       {:ok, %{status: 404}} -> {:error, :not_found}
