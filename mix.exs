@@ -83,7 +83,7 @@ defmodule PetalBoilerplate.MixProject do
       {:zoi, "~> 0.18"},
 
       # Domain
-      {:exqlite, "~> 0.43.0"},
+      {:exqlite, "~> 0.44.0"},
 
       # Agent protocols
       {:ex_mcp, "~> 1.8.1"},
