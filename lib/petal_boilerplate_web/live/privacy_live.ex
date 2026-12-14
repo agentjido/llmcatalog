@@ -64,8 +64,7 @@ defmodule PetalBoilerplateWeb.PrivacyLive do
               href="https://plausible.io/data-policy"
               target="_blank"
               rel="noopener noreferrer"
-            >Plausible data policy</a>
-            for information about its service.
+            >Plausible data policy</a> for information about its service.
           </.policy_section>
 
           <.policy_section title="Cookies and browser storage">
