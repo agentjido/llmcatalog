@@ -19,9 +19,8 @@ Browse and compare LLM models with capability-aware filtering.
 
 This site is powered by [llm_db](https://hex.pm/packages/llm_db), an Elixir package providing LLM model metadata with fast, capability-aware lookups.
 
-The site uses the CDB from the LLMDB revision locked in `mix.lock`. The
-temporary Git pin supplies CDB support until the next Hex release. The
-dependency update workflow switches back to Hex when a newer version is available.
+The site uses the CDB in the LLMDB Hex package. The lockfile pins the exact
+version. The dependency update workflow checks Hex for new releases.
 
 To test a local checkout or an unpacked Hex package, run these commands
 from the site directory. Set the path to the directory that contains the
