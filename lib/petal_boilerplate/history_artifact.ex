@@ -167,7 +167,15 @@ defmodule PetalBoilerplate.HistoryArtifact do
     |> Enum.reduce_while({:ok, []}, fn line, {:ok, events} ->
       with {:ok, event} <- Jason.decode(line),
            {:ok, event} <- normalize_event(event) do
-        {:cont, {:ok, [event | events]}}
+        entry = %{
+          id: event["event_id"],
+          at: event["captured_at"],
+          key: event["model_key"],
+          lineage: event["lineage_key"],
+          payload: :erlang.term_to_binary(event, compressed: 1)
+        }
+
+        {:cont, {:ok, [entry | events]}}
       else
         {:error, _reason} = error -> {:halt, error}
       end
@@ -219,7 +227,7 @@ defmodule PetalBoilerplate.HistoryArtifact do
     if Map.get(meta, "schema_version", 1) == 1 and event_count(meta) === count and
          Map.get(meta, "event_count", count) === count and
          Map.get(meta, "year_files", years) == years and
-         MapSet.size(MapSet.new(events, & &1["event_id"])) == count do
+         MapSet.size(MapSet.new(events, & &1.id)) == count do
       :ok
     else
       {:error, :invalid_history_metadata}
@@ -230,15 +238,19 @@ defmodule PetalBoilerplate.HistoryArtifact do
 
   defp event_count(meta), do: meta["events_written"] || meta["event_count"]
 
+  def take_events(payloads, count) do
+    payloads |> Enum.take(count) |> Enum.map(&:erlang.binary_to_term(&1, [:safe]))
+  end
+
   defp index(meta, paths, events) do
-    events = Enum.sort_by(events, &{&1["captured_at"], &1["event_id"]})
-    latest_model_events = Map.new(events, &{&1["model_key"], &1["lineage_key"]})
+    events = Enum.sort_by(events, &{&1.at, &1.id})
+    latest_model_events = Map.new(events, &{&1.key, &1.lineage})
 
     %{
       meta: meta,
       years: Enum.map(paths, &Path.basename/1),
-      recent: Enum.reverse(events),
-      timelines: Enum.group_by(events, & &1["lineage_key"]),
+      recent: Enum.reverse(Enum.map(events, & &1.payload)),
+      timelines: Enum.group_by(events, & &1.lineage, & &1.payload),
       lineage: latest_model_events
     }
   end

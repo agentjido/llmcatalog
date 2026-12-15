@@ -20,8 +20,12 @@ defmodule PetalBoilerplate.History do
       :global.trans(
         {{__MODULE__, :sync}, self()},
         fn ->
-          history_dir = configure_runtime_directory()
-          ensure_local_bundle(history_dir)
+          dir = history_dir()
+
+          unless match?({:ok, _}, HistoryArtifact.current(dir)),
+            do: configure_runtime_directory()
+
+          ensure_local_bundle(dir)
         end,
         [node()]
       )
@@ -42,10 +46,10 @@ defmodule PetalBoilerplate.History do
   def configure_runtime_directory do
     history_dir = history_dir()
 
-    with :ok <- seed_bundled_history(history_dir),
-         {:ok, history} <- HistoryArtifact.read(history_dir) do
-      HistoryArtifact.activate(history_dir, history)
-    else
+    case load_local_history(history_dir) do
+      {:ok, history} ->
+        HistoryArtifact.activate(history_dir, history)
+
       {:error, :enoent} ->
         :ok
 
@@ -115,7 +119,9 @@ defmodule PetalBoilerplate.History do
             key = normalized_provider <> ":" <> model_id
             lineage = Map.get(history.lineage, key, key)
             events = Map.get(history.timelines, lineage, [])
-            {:ok, Enum.take(events, -normalized_limit), compact_meta(history.meta)}
+
+            {:ok, HistoryArtifact.take_events(events, -normalized_limit),
+             compact_meta(history.meta)}
           end
 
         result ->
@@ -141,7 +147,7 @@ defmodule PetalBoilerplate.History do
       case CatalogSQLite.recent(normalized_limit) do
         :disabled ->
           with {:ok, history} <- HistoryArtifact.current(history_dir()) do
-            {:ok, Enum.take(history.recent, normalized_limit), history.meta}
+            {:ok, HistoryArtifact.take_events(history.recent, normalized_limit), history.meta}
           end
 
         result ->
@@ -245,21 +251,15 @@ defmodule PetalBoilerplate.History do
     )
   end
 
-  defp seed_bundled_history(history_dir) do
+  defp load_local_history(history_dir) do
     bundled_dir = bundled_history_dir()
 
-    cond do
-      bundled_dir == history_dir ->
-        :ok
-
-      File.regular?(Path.join(history_dir, "meta.json")) ->
-        :ok
-
-      is_binary(bundled_dir) and File.regular?(Path.join(bundled_dir, "meta.json")) ->
-        copy_bundled_history(bundled_dir, history_dir)
-
-      true ->
-        :ok
+    if is_binary(bundled_dir) and bundled_dir != history_dir and
+         not File.regular?(Path.join(history_dir, "meta.json")) and
+         File.regular?(Path.join(bundled_dir, "meta.json")) do
+      copy_bundled_history(bundled_dir, history_dir)
+    else
+      HistoryArtifact.read(history_dir)
     end
   end
 
@@ -278,10 +278,10 @@ defmodule PetalBoilerplate.History do
     try do
       with :ok <- File.mkdir_p(Path.dirname(history_dir)),
            {:ok, _files} <- File.cp_r(bundled_dir, staging_dir),
-           {:ok, _history} <- HistoryArtifact.read(staging_dir),
+           {:ok, history} <- HistoryArtifact.read(staging_dir),
            {:ok, _files} <- File.rm_rf(history_dir),
            :ok <- File.rename(staging_dir, history_dir) do
-        :ok
+        {:ok, history}
       end
     after
       File.rm_rf(staging_dir)
