@@ -82,7 +82,7 @@ defmodule PetalBoilerplate.CatalogSQLiteTest do
              json_response(get(conn, "/api/v1/models/openai/model/v1"), 404)
   end
 
-  test "the first installed generation can roll back to JSON", %{tmp_dir: dir} do
+  test "the first installed generation can roll back to the packaged CDB", %{tmp_dir: dir} do
     snapshot_id = PetalBoilerplate.CatalogArtifact.revision().snapshot_id
     {candidate, manifest} = fixture(dir, snapshot_id, "first-history")
 
@@ -122,7 +122,7 @@ defmodule PetalBoilerplate.CatalogSQLiteTest do
              )
   end
 
-  test "falls back to JSON when the verified catalog changes", %{
+  test "falls back to the packaged CDB when the verified catalog changes", %{
     conn: conn,
     tmp_dir: dir
   } do
