@@ -61,6 +61,27 @@ defmodule PetalBoilerplate.HistorySmokeTest do
              History.timeline(:openai, "new-model")
   end
 
+  test "sync reuses the verified bundled index for the same snapshot", %{
+    tmp_dir: tmp_dir,
+    history_dir: dir
+  } do
+    bundled = Path.join(tmp_dir, "bundled")
+    File.mkdir_p!(Path.join(bundled, "events"))
+    File.write!(Path.join(bundled, "meta.json"), Jason.encode!(history_meta()))
+    File.write!(Path.join(bundled, "events/2026.ndjson"), history_events())
+    Application.put_env(:petal_boilerplate, :bundled_history_dir, bundled)
+    Req.default_options(plug: &history_response/1)
+
+    assert ^dir = History.configure_runtime_directory()
+    assert {:ok, [event]} = History.recent(1)
+    assert event["event_id"] == "renamed"
+
+    path = Path.join(dir, "events/2026.ndjson")
+    File.write!(path, String.replace(history_events(), "renamed", "changed"))
+    assert :ok = History.configure_runtime_bundle()
+    assert {:ok, [^event]} = History.timeline(:openai, "new-model", 1)
+  end
+
   test "invalid metadata cannot install a history archive" do
     Req.default_options(
       plug: fn
