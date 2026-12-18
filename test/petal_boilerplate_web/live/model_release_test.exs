@@ -3,11 +3,13 @@ defmodule PetalBoilerplateWeb.ModelReleaseTest do
 
   alias PetalBoilerplate.Catalog
 
-  test "the published catalog serves Sol 6.1, Astra, and Gemini 3.8 Flash pages", %{conn: conn} do
+  test "the published catalog serves OpenAI, Google, and Vertex AI model pages", %{conn: conn} do
     for {provider, model_id, name} <- [
           {"openai", "gpt-6.1-sol", "GPT-6.1 Sol"},
           {"openai", "gpt-6-astra", "GPT-6 Astra"},
-          {"google", "gemini-3.8-flash", "Gemini 3.8 Flash"}
+          {"google", "gemini-3.8-flash", "Gemini 3.8 Flash"},
+          {"google", "gemini-helium", "Gemini Helium"},
+          {"google_vertex", "gemini-helium", "Gemini Helium"}
         ] do
       model = Catalog.get_model(provider, model_id)
       assert model.name == name
