@@ -34,7 +34,7 @@ defmodule PetalBoilerplate.MixProject do
   defp catalog_dependencies do
     case System.get_env("LLMDB_CHECKOUT") do
       nil ->
-        [{:llm_db, "~> 2026.12.2"}]
+        [{:llm_db, "~> 2026.12.3"}]
 
       path ->
         [{:llm_db, path: path, override: true}]
