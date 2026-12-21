@@ -111,7 +111,11 @@ require_data_source() {
 run_init() {
   SCOPE=$1
   mkdir -p "$RUNS_DIR"
-  RUN_DIR="$RUNS_DIR/$(date -u +%Y%m%dT%H%M%S).$(printf %03d $(($(ms_now) % 1000)))Z-$SCOPE-$$"
+  # One clock reading for both parts, so run directories sort in start order.
+  local now secs
+  now=$(ms_now)
+  secs=$((now / 1000))
+  RUN_DIR="$RUNS_DIR/$(date -u -d "@$secs" +%Y%m%dT%H%M%S 2>/dev/null || date -u -r "$secs" +%Y%m%dT%H%M%S).$(printf %03d $((now % 1000)))Z-$SCOPE-$$"
   REL_RUN_DIR=${RUN_DIR#"$ROOT"/}
   mkdir -p "$RUN_DIR/logs"
   : >"$RUN_DIR/steps.tsv"
@@ -139,7 +143,13 @@ run_init() {
   echo "run: $REL_RUN_DIR ($SCOPE, $(data_source) catalog)"
 }
 
-ms_now() { date +%s%3N; }
+# Milliseconds since the epoch. BSD date has no %N, so fall back to node there.
+ms_now() {
+  local t
+  t=$(date +%s%3N)
+  [[ $t =~ ^[0-9]+$ ]] || t=$(node -e 'console.log(Date.now())')
+  echo "$t"
+}
 
 # run_step NAME KIND COMMAND...: KIND is "test" when the step must prove tests ran.
 # The exit code decides failure first. A test step that exits 0 still fails when it ran
