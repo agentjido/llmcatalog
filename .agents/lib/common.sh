@@ -1,0 +1,162 @@
+# Shared helpers for the .agents commands. Source this file; do not run it.
+# It never starts Mix by itself. Commands that need Mix run it through run_step.
+
+set -uo pipefail
+
+AGENTS_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+ROOT=$(cd "$AGENTS_DIR/.." && pwd)
+RUNS_DIR=${LLMCATALOG_RUNS_DIR:-$ROOT/.agents/runs}
+STAMP="$RUNS_DIR/.setup-stamp"
+SCHEMA_VERSION=1
+
+die() { echo "error: $*" >&2; exit 2; }
+
+# Prints the help text found in the calling script's leading comment block.
+print_help() { sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; }
+
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi | cut -c1-64; }
+
+git_sha() { git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown; }
+
+git_dirty() { [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ] && echo true || echo false; }
+
+# Digest of tracked changes and untracked files, so a dirty result is not reused for other edits.
+worktree_digest() {
+  (
+    cd "$ROOT" || exit
+    git diff HEAD --binary 2>/dev/null
+    git ls-files -o --exclude-standard -z 2>/dev/null | xargs -0 -r sha256sum 2>/dev/null
+  ) | sha256 -
+}
+
+lock_digest() { sha256 "$ROOT/mix.lock" 2>/dev/null || echo missing; }
+
+elixir_version() { elixir --short-version 2>/dev/null || echo missing; }
+otp_version() { erl -noshell -eval 'io:put_chars(erlang:system_info(otp_release)), halt().' 2>/dev/null || echo missing; }
+node_version() { node --version 2>/dev/null || echo missing; }
+vips_version() { pkg-config --modversion vips 2>/dev/null || echo missing; }
+
+# Locked llm_db version and Hex checksum from mix.lock.
+llm_db_lock() { sed -n 's/^ *"llm_db": {:hex, :llm_db, "\([^"]*\)", "\([^"]*\)".*/\1 \2/p' "$ROOT/mix.lock"; }
+
+data_source() { [ -n "${LLMDB_CHECKOUT:-}" ] && echo checkout || echo hex; }
+
+checkout_revision() {
+  git -C "$LLMDB_CHECKOUT" rev-parse HEAD 2>/dev/null || echo unknown
+}
+
+# Inputs that make setup work stale. Resume compares them with the setup stamp.
+current_inputs() {
+  local lock
+  lock=$(llm_db_lock)
+  echo "elixir=$(elixir_version)"
+  echo "otp=$(otp_version)"
+  echo "node=$(node_version)"
+  echo "vips=$(vips_version)"
+  echo "mix_lock=$(lock_digest)"
+  echo "mix_exs=$(sha256 "$ROOT/mix.exs")"
+  echo "tool_versions=$(sha256 "$ROOT/.tool-versions" 2>/dev/null || echo missing)"
+  echo "llm_db=${lock%% *}"
+  echo "data_source=$(data_source)"
+  [ -n "${LLMDB_CHECKOUT:-}" ] && echo "llmdb_checkout_revision=$(checkout_revision)"
+  return 0
+}
+
+# Environment shared by every Mix step: the CI test lane, an isolated history
+# directory and no SQLite pilot, so runs never read or replace active data.
+mix_env() {
+  export MIX_ENV=test
+  [ "$(uname -s)" = Linux ] && export VIX_COMPILATION_MODE=PLATFORM_PROVIDED_LIBVIPS
+  export LLMDB_HISTORY_DIR="$RUN_DIR/history"
+  unset CATALOG_SQLITE_PATH CATALOG_SQLITE_MANIFEST CATALOG_SQLITE_MODE
+}
+
+# LLMDB_CHECKOUT changes the catalog under test, so it needs an explicit flag.
+require_data_source() {
+  local local_integration=$1
+  if [ -n "${LLMDB_CHECKOUT:-}" ]; then
+    [ "$local_integration" = 1 ] || die "LLMDB_CHECKOUT is set. Pass --local-integration to test that checkout, or unset LLMDB_CHECKOUT to test the locked Hex release."
+    [ -f "$LLMDB_CHECKOUT/mix.exs" ] || die "LLMDB_CHECKOUT has no mix.exs. Point it at the LLMDB project directory."
+  elif [ "$local_integration" = 1 ]; then
+    die "--local-integration needs LLMDB_CHECKOUT."
+  fi
+}
+
+# run_init SCOPE: creates an ignored run directory and records the identity of the inputs.
+run_init() {
+  SCOPE=$1
+  mkdir -p "$RUNS_DIR"
+  RUN_DIR="$RUNS_DIR/$(date -u +%Y%m%dT%H%M%S).$(printf %03d $(($(ms_now) % 1000)))Z-$SCOPE-$$"
+  REL_RUN_DIR=${RUN_DIR#"$ROOT"/}
+  mkdir -p "$RUN_DIR/logs"
+  : >"$RUN_DIR/steps.tsv"
+  FAILED_EXIT=0
+  local lock
+  lock=$(llm_db_lock)
+  {
+    echo "schema_version=$SCHEMA_VERSION"
+    echo "scope=$SCOPE"
+    echo "sha=$(git_sha)"
+    echo "dirty=$(git_dirty)"
+    echo "worktree_digest=$(worktree_digest)"
+    echo "lock_digest=$(lock_digest)"
+    echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "tool.elixir=$(elixir_version)"
+    echo "tool.otp=$(otp_version)"
+    echo "tool.node=$(node_version)"
+    echo "tool.libvips=$(vips_version)"
+    echo "data.source=$(data_source)"
+    echo "data.llm_db_locked_version=${lock%% *}"
+    echo "data.llm_db_hex_checksum=${lock##* }"
+    [ -n "${LLMDB_CHECKOUT:-}" ] && echo "data.llmdb_checkout_revision=$(checkout_revision)"
+  } >"$RUN_DIR/meta.env"
+  trap 'run_interrupted' INT TERM
+  echo "run: $REL_RUN_DIR ($SCOPE, $(data_source) catalog)"
+}
+
+ms_now() { date +%s%3N; }
+
+# run_step NAME KIND COMMAND...: KIND is "test" when an empty selection must fail.
+# Skips the step once an earlier step failed. Output goes to logs/NAME.log.
+run_step() {
+  local name=$1 kind=$2
+  shift 2
+  local log="logs/$name.log" cmd="$*"
+  if [ "$FAILED_EXIT" != 0 ]; then
+    printf '%s\tnot_run\t\t0\t%s\t%s\n' "$name" "$log" "$cmd" >>"$RUN_DIR/steps.tsv"
+    return
+  fi
+  printf '  %-10s ' "$name"
+  local start code status=passed
+  start=$(ms_now)
+  (cd "$ROOT" && "$@") >"$RUN_DIR/$log" 2>&1
+  code=$?
+  if [ "$code" != 0 ]; then
+    status=failed
+  elif [ "$kind" = test ] && ! grep -Eq '(^|[^0-9])[1-9][0-9]* tests?, |^(# |ℹ )tests [1-9]' "$RUN_DIR/$log"; then
+    status=failed
+    echo "no tests ran" >>"$RUN_DIR/$log"
+  fi
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$status" "$code" "$(($(ms_now) - start))" "$log" "$cmd" >>"$RUN_DIR/steps.tsv"
+  [ "$code" = 0 ] && echo "$status" || echo "$status (exit $code)"
+  if [ "$status" = failed ]; then
+    FAILED_EXIT=$code
+    [ "$code" = 0 ] && FAILED_EXIT=1
+    tail -n 15 "$RUN_DIR/$log" | sed 's/^/    | /'
+  fi
+}
+
+run_interrupted() {
+  echo "interrupted" >"$RUN_DIR/interrupted"
+  node "$AGENTS_DIR/lib/summary.mjs" write "$RUN_DIR" >/dev/null
+  exit 130
+}
+
+# Writes summary.json, prints the verdict and exits with the first failure's real exit code.
+run_finish() {
+  trap - INT TERM
+  node "$AGENTS_DIR/lib/summary.mjs" write "$RUN_DIR"
+  local code=$?
+  [ "$FAILED_EXIT" != 0 ] && exit "$FAILED_EXIT"
+  exit "$code"
+}

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Usage: .agents/preflight [--system]
+#
+# Reports missing prerequisites and the exact recovery command for each one.
+# Never installs anything, changes the checkout or starts Mix.
+#   --system  check tools only, before .agents/setup has fetched dependencies
+# Exit status: 0 when ready, 1 when something is missing, 2 for usage errors.
+
+source "$(dirname "$0")/lib/common.sh"
+system_only=0
+for arg in "$@"; do
+  case $arg in
+    -h|--help) print_help; exit 0 ;;
+    --system) system_only=1 ;;
+    *) die "unknown option $arg (see --help)" ;;
+  esac
+done
+
+missing=0
+ok() { echo "ok       $1"; }
+miss() { echo "missing  $1"; echo "         fix: $2"; missing=$((missing + 1)); }
+
+elixir=$(elixir_version) otp=$(otp_version)
+case "$elixir/$otp" in
+  missing/*|*/missing) miss "Elixir and Erlang/OTP" "asdf install   # versions from .tool-versions; CI also tests Elixir 1.18 on OTP 27" ;;
+  1.18.*/27|1.20.*/29) ok "Elixir $elixir on OTP $otp (a CI lane)" ;;
+  *) echo "warn     Elixir $elixir on OTP $otp is not a CI lane (1.18/OTP 27 or 1.20/OTP 29)" ;;
+esac
+node=$(node_version)
+[ "$node" = missing ] && miss "Node.js (runs the WebMCP test)" "asdf install nodejs   # or install Node 20+" || ok "Node $node"
+if ! command -v pkg-config >/dev/null; then
+  miss "pkg-config" "sudo apt-get install -y pkg-config libvips-dev   # macOS: brew install pkg-config vips"
+elif [ "$(vips_version)" = missing ]; then
+  miss "libvips (Vix uses the system library, as in CI)" "sudo apt-get install -y libvips-dev   # macOS: brew install vips"
+else
+  ok "libvips $(vips_version)"
+fi
+if [ -n "${LLMDB_CHECKOUT:-}" ]; then
+  [ -f "$LLMDB_CHECKOUT/mix.exs" ] && ok "LLMDB_CHECKOUT at revision $(checkout_revision) (local integration only)" \
+    || miss "LLMDB_CHECKOUT project" "unset LLMDB_CHECKOUT   # or point it at the LLMDB directory with mix.exs"
+fi
+if [ "$system_only" = 0 ]; then
+  compgen -G "${MIX_HOME:-$HOME/.mix}/archives/hex-*" >/dev/null && ok "Hex" || miss "Hex" "mix local.hex --force"
+  if [ ! -d "$ROOT/deps" ] || [ ! -f "$STAMP" ]; then
+    miss "fetched dependencies" ".agents/setup"
+  elif ! diff -q <(current_inputs) "$STAMP" >/dev/null; then
+    miss "setup for the current inputs ($(diff <(current_inputs) "$STAMP" | sed -n 's/^< \([^=]*\)=.*/\1/p' | paste -sd, -))" ".agents/setup"
+  else
+    ok "setup matches the current lockfile and tools"
+  fi
+fi
+[ "$missing" = 0 ] && echo "ready" || { echo "$missing missing"; exit 1; }

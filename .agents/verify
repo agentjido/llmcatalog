@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Usage: .agents/verify [--quick] [--local-integration]
+#
+# Runs the Phoenix CI checks under MIX_ENV=test: format check, compile with warnings
+# as errors, the WebMCP node test, mix test and mix assets.build. It also records which
+# catalog snapshot the application loaded and whether history was available.
+#   --quick              run only the catalog identity, WebMCP, catalog artifact,
+#                        exact model API and history smoke tests
+#   --local-integration  required when LLMDB_CHECKOUT points at a local LLMDB checkout
+# Runs offline after .agents/setup. History comes from test fixtures and an empty
+# per-run directory; the SQLite pilot is disabled. Results go to .agents/runs/<run>/.
+# Exit status: 0 when every step passed, otherwise the first failing step's exit code
+# (1 for an empty test selection), 130 when interrupted.
+
+source "$(dirname "$0")/lib/common.sh"
+scope=full local_integration=0
+for arg in "$@"; do
+  case $arg in
+    -h|--help) print_help; exit 0 ;;
+    --quick) scope=quick ;;
+    --local-integration) local_integration=1 ;;
+    *) die "unknown option $arg (see --help)" ;;
+  esac
+done
+require_data_source "$local_integration"
+
+run_init "$scope"
+mix_env
+run_step preflight check .agents/preflight
+if [ "$scope" = full ]; then
+  run_step format check mix format --check-formatted
+  run_step compile check mix compile --warnings-as-errors
+fi
+run_step catalog check mix run .agents/lib/catalog.exs "$REL_RUN_DIR/catalog.json"
+run_step webmcp test node --test assets/js/webmcp.test.js
+if [ "$scope" = full ]; then
+  run_step test test mix test
+  run_step assets check mix assets.build
+else
+  run_step test test mix test test/petal_boilerplate/catalog_artifact_test.exs \
+    test/petal_boilerplate_web/controllers/model_metadata_controller_test.exs \
+    test/petal_boilerplate/history_smoke_test.exs
+fi
+run_finish

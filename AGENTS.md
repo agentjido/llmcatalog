@@ -4,7 +4,7 @@
 
 ### Build & Run
 - **Dev server**: `mix phx.server` (or `iex -S mix phx.server` for interactive)
-- **Setup**: `mix setup` (deps, DB, assets)
+- **Setup**: `mix setup` (deps and assets; there is no database)
 - **Assets**: `mix assets.build` (Tailwind + esbuild)
 
 ### Testing
@@ -17,10 +17,47 @@
 - **Format**: `mix format`
 - **Check format**: `mix format --check-formatted`
 
-### Database
-- **Create**: `mix ecto.create`
-- **Migrate**: `mix ecto.migrate`
-- **Reset**: `mix ecto.reset` (drop + create + migrate + seed)
+### Agent scripts
+
+Run these from the repository root. They need Elixir/OTP (a CI lane: 1.18/OTP 27 or
+1.20.4/OTP 29.1.2), Node, pkg-config and libvips. They use `MIX_ENV=test` and the CI
+libvips mode, never call Fly, secrets or the public site, and keep tracked files intact.
+
+- `.agents/setup` fetches locked deps (`mix deps.get --check-locked`), compiles, installs
+  the Tailwind and esbuild binaries and loads the packaged LLMDB catalog. It needs network
+  access to hex.pm, GitHub and the asset tool downloads, and writes only `deps/`, `_build/`,
+  `~/.mix` archives and `.agents/runs/`. A second run reuses valid work.
+- `.agents/resume` reports tools or inputs (lockfile, mix.exs, `.tool-versions`, LLMDB
+  source) that changed since setup. `.agents/preflight` reports missing prerequisites with
+  the exact recovery command. Neither installs anything.
+- `.agents/verify` runs the Phoenix CI steps offline: format check, compile with warnings as
+  errors, the WebMCP node test, `mix test` and `mix assets.build`. `--quick` runs the catalog
+  artifact, exact model API and history smoke tests. Both record the loaded snapshot ID and
+  whether history was available. History uses fixtures and an empty per-run directory.
+- `.agents/benchmark` times catalog initialization, then warm filtering, an exact lookup and
+  a miss on fixed inputs (`BENCH_WARMUP`, `BENCH_SAMPLES`).
+- `.agents/summarize [--json] <run-dir>` reads a saved run without starting Mix. It prints
+  the verdict and first failure, or the v1 summary: schema version, SHA, dirty state,
+  lockfile digest, tools, scope, catalog identity and each step's command, status, exit
+  code, duration, test counts and relative log path.
+
+Each run writes an ignored `.agents/runs/<run>/` directory. Commands exit with the first
+failing step's exit code, 1 for an empty test selection and 130 when interrupted.
+`summarize` exits 0 for a current pass, 1 failed, 3 incomplete and 4 stale, meaning the
+commit, lockfile or local edits changed since the run.
+
+The locked Hex release is the default catalog. To test a local LLMDB checkout, set
+`LLMDB_CHECKOUT` and pass `--local-integration`; results record the checkout revision as
+`data.llmdb_checkout_revision` and are not evidence for a published package.
+
+```sh
+.agents/setup && .agents/verify --quick && .agents/summarize --json "$(ls -d .agents/runs/*-quick-* | tail -1)"
+```
+
+CI still covers what these scripts cannot: the second Elixir/OTP lane, a clean cache, and
+everything after merge. A push to `main` deploys production; see
+[#161](https://github.com/agentjido/llmcatalog/issues/161). The scripts' own tests run
+with `node --test .agents/test`.
 
 ## Architecture
 

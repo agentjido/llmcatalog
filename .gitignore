@@ -41,3 +41,6 @@ lovable_design
 /seo/
 
 /priv/llm_db/catalog-full.json
+# ExUnit tmp_dir output and .agents run results.
+/tmp/
+/.agents/runs/
