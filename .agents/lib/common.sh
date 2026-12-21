@@ -14,22 +14,47 @@ die() { echo "error: $*" >&2; exit 2; }
 # Prints the help text found in the calling script's leading comment block.
 print_help() { sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; }
 
-sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi | cut -c1-64; }
+# Prints the SHA-256 of one file (or - for stdin). Uses sha256sum, or shasum on macOS,
+# and fails when neither works, so callers never record an empty digest.
+sha256() {
+  local out
+  if command -v sha256sum >/dev/null; then
+    out=$(sha256sum "$1") || return 1
+  elif command -v shasum >/dev/null; then
+    out=$(shasum -a 256 "$1") || return 1
+  else
+    return 1
+  fi
+  [[ $out =~ ^[0-9a-f]{64} ]] || return 1
+  echo "${out:0:64}"
+}
 
 git_sha() { git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown; }
 
 git_dirty() { [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ] && echo true || echo false; }
 
-# Digest of tracked changes and untracked files, so a dirty result is not reused for other edits.
+# Digest of tracked changes and untracked files, so a dirty result is not reused for other
+# edits. Prints "unavailable" when Git or hashing fails; summaries never treat that as current.
 worktree_digest() {
-  (
-    cd "$ROOT" || exit
-    git diff HEAD --binary 2>/dev/null
-    git ls-files -o --exclude-standard -z 2>/dev/null | xargs -0 -r sha256sum 2>/dev/null
-  ) | sha256 -
+  local tmp digest=unavailable
+  tmp=$(mktemp) || { echo unavailable; return; }
+  if (
+    cd "$ROOT" || exit 1
+    git diff HEAD --binary || exit 1
+    files=$(git ls-files -o --exclude-standard -z | tr '\0' '\n') || exit 1
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      printf '%s ' "$f"
+      sha256 "$f" || exit 1
+    done <<<"$files"
+  ) >"$tmp" 2>/dev/null; then
+    digest=$(sha256 "$tmp") || digest=unavailable
+  fi
+  rm -f "$tmp"
+  echo "$digest"
 }
 
-lock_digest() { sha256 "$ROOT/mix.lock" 2>/dev/null || echo missing; }
+lock_digest() { sha256 "$ROOT/mix.lock" 2>/dev/null || echo unavailable; }
 
 elixir_version() { elixir --short-version 2>/dev/null || echo missing; }
 otp_version() { erl -noshell -eval 'io:put_chars(erlang:system_info(otp_release)), halt().' 2>/dev/null || echo missing; }
@@ -54,8 +79,8 @@ current_inputs() {
   echo "node=$(node_version)"
   echo "vips=$(vips_version)"
   echo "mix_lock=$(lock_digest)"
-  echo "mix_exs=$(sha256 "$ROOT/mix.exs")"
-  echo "tool_versions=$(sha256 "$ROOT/.tool-versions" 2>/dev/null || echo missing)"
+  echo "mix_exs=$(sha256 "$ROOT/mix.exs" 2>/dev/null || echo unavailable)"
+  echo "tool_versions=$(sha256 "$ROOT/.tool-versions" 2>/dev/null || echo unavailable)"
   echo "llm_db=${lock%% *}"
   echo "data_source=$(data_source)"
   [ -n "${LLMDB_CHECKOUT:-}" ] && echo "llmdb_checkout_revision=$(checkout_revision)"
@@ -116,7 +141,9 @@ run_init() {
 
 ms_now() { date +%s%3N; }
 
-# run_step NAME KIND COMMAND...: KIND is "test" when an empty selection must fail.
+# run_step NAME KIND COMMAND...: KIND is "test" when the step must prove tests ran.
+# The exit code decides failure first. A test step that exits 0 still fails when it ran
+# no tests (including all excluded) and is incomplete when no test count can be read.
 # Skips the step once an earlier step failed. Output goes to logs/NAME.log.
 run_step() {
   local name=$1 kind=$2
@@ -133,15 +160,17 @@ run_step() {
   code=$?
   if [ "$code" != 0 ]; then
     status=failed
-  elif [ "$kind" = test ] && ! grep -Eq '(^|[^0-9])[1-9][0-9]* tests?, |^(# |ℹ )tests [1-9]' "$RUN_DIR/$log"; then
-    status=failed
-    echo "no tests ran" >>"$RUN_DIR/$log"
+  elif [ "$kind" = test ]; then
+    case $(node "$AGENTS_DIR/lib/summary.mjs" tests "$RUN_DIR/$log") in
+      0) status=failed; echo "no tests ran" >>"$RUN_DIR/$log" ;;
+      unknown) status=incomplete; echo "no test count found in the output" >>"$RUN_DIR/$log" ;;
+    esac
   fi
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$status" "$code" "$(($(ms_now) - start))" "$log" "$cmd" >>"$RUN_DIR/steps.tsv"
   [ "$code" = 0 ] && echo "$status" || echo "$status (exit $code)"
-  if [ "$status" = failed ]; then
+  if [ "$status" != passed ]; then
     FAILED_EXIT=$code
-    [ "$code" = 0 ] && FAILED_EXIT=1
+    [ "$code" = 0 ] && { [ "$status" = incomplete ] && FAILED_EXIT=3 || FAILED_EXIT=1; }
     tail -n 15 "$RUN_DIR/$log" | sed 's/^/    | /'
   fi
 }

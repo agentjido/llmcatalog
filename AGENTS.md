@@ -42,9 +42,11 @@ libvips mode, never call Fly, secrets or the public site, and keep tracked files
   code, duration, test counts and relative log path.
 
 Each run writes an ignored `.agents/runs/<run>/` directory. Commands exit with the first
-failing step's exit code, 1 for an empty test selection and 130 when interrupted.
-`summarize` exits 0 for a current pass, 1 failed, 3 incomplete and 4 stale, meaning the
-commit, lockfile or local edits changed since the run.
+failing step's exit code. A test step that exits 0 still fails (exit 1) when it ran no
+tests, including all excluded, and is incomplete (exit 3) when no test count is found.
+Interrupted runs exit 130. `summarize` exits 0 for a current pass, 1 failed, 3 incomplete
+and 4 stale, meaning the commit, lockfile or local edits changed since the run. A run
+whose commit, lockfile or worktree digest could not be computed is never a pass.
 
 The locked Hex release is the default catalog. To test a local LLMDB checkout, set
 `LLMDB_CHECKOUT` and pass `--local-integration`; results record the checkout revision as

@@ -9,8 +9,9 @@
 #   --local-integration  required when LLMDB_CHECKOUT points at a local LLMDB checkout
 # Runs offline after .agents/setup. History comes from test fixtures and an empty
 # per-run directory; the SQLite pilot is disabled. Results go to .agents/runs/<run>/.
-# Exit status: 0 when every step passed, otherwise the first failing step's exit code
-# (1 for an empty test selection), 130 when interrupted.
+# Exit status: 0 when every step passed, otherwise the first failing step's exit code.
+# A test step that exits 0 returns 1 when it ran no tests (including all excluded) and
+# 3 when no test count is found. 130 when interrupted.
 
 source "$(dirname "$0")/lib/common.sh"
 scope=full local_integration=0

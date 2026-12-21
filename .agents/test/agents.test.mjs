@@ -22,7 +22,7 @@ case $1 in
 esac
 `;
 
-function fixture() {
+function fixture({ path: hostPath = `${path.dirname(process.execPath)}:/usr/bin:/bin` } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "llmcatalog-agents-"));
   const bin = path.join(dir, "stub-bin");
   const repo = path.join(dir, "repo");
@@ -54,7 +54,7 @@ function fixture() {
   const log = path.join(dir, "mix-calls.log");
   fs.writeFileSync(log, "");
   const env = {
-    PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
+    PATH: `${bin}:${hostPath}`,
     HOME: dir,
     MIX_HOME: path.join(dir, "mix-home"),
     STUB_LOG: log,
@@ -69,7 +69,7 @@ function fixture() {
     return path.join(repo, ".agents/runs", runs.at(-1));
   };
   const summary = (runDir) => JSON.parse(fs.readFileSync(path.join(runDir, "summary.json"), "utf8"));
-  return { dir, repo, run, mixCalls, lastRun, summary };
+  return { dir, repo, run, mixCalls, lastRun, summary, bin };
 }
 
 function git(cwd, ...args) {
@@ -214,4 +214,83 @@ test("LLMDB_CHECKOUT needs an explicit local integration run and is identified s
   assert.equal(s.data.source, "checkout");
   assert.equal(s.data.llmdb_checkout_revision, git(checkout, "rev-parse", "HEAD"));
   assert.ok(!JSON.stringify(s).includes(checkout), "checkout path stays out of the summary");
+});
+
+test("test counts cover ExUnit 1.20, older ExUnit and node output; exit codes win", () => {
+  const f = fixture();
+  f.run("setup");
+  const cases = [
+    ["Result: 70 passed, 6437 excluded", 0, 0, { tests: 70, failures: 0, excluded: 6437, skipped: 0 }, "passed"],
+    ["Result: 68 passed, 2 failed, 1 skipped, 5 excluded", 2, 2, { tests: 70, failures: 2, excluded: 5, skipped: 1 }, "failed"],
+    ["Result: 0 tests, 6437 excluded", 0, 1, { tests: 0, failures: 0, excluded: 6437, skipped: 0 }, "failed"],
+    ["Finished in 0.1 seconds\\n1 doctest, 12 tests, 1 failure, 3 excluded, 1 invalid", 2, 2, { tests: 13, failures: 2, excluded: 3, skipped: 0 }, "failed"],
+    ["\\x1b[32m12 tests, 0 failures\\x1b[0m", 0, 0, { tests: 12, failures: 0, excluded: 0, skipped: 0 }, "passed"],
+    ["0 tests, 0 failures, 40 excluded", 0, 1, { tests: 0, failures: 0, excluded: 40, skipped: 0 }, "failed"],
+    ["Result: 70 passed, 6437 excluded", 5, 5, { tests: 70, failures: 0, excluded: 6437, skipped: 0 }, "failed"],
+    ["compiled, but printed no summary", 0, 3, null, "incomplete"],
+    ["compiled, but printed no summary", 9, 9, null, "failed"],
+  ];
+  for (const [output, exit, expected, counts, status] of cases) {
+    const verify = f.run("verify", ["--quick"], { STUB_TEST_OUTPUT: output, STUB_TEST_EXIT: String(exit) });
+    assert.equal(verify.code, expected, `${output} exit ${exit}: ${verify.out}`);
+    const s = f.summary(f.lastRun());
+    const step = s.steps.find((x) => x.name === "test");
+    assert.deepEqual([step.status, step.exit_code, step.counts], [status, exit, counts], output);
+    assert.equal(s.status, status === "passed" ? "passed" : status);
+    assert.equal(f.run("summarize", [f.lastRun()]).code, { passed: 0, failed: 1, incomplete: 3 }[status], output);
+  }
+});
+
+// Host tools without sha256sum, as on macOS. "shasum" is a node stand-in when present.
+function hostWithout(dir, names, shasum) {
+  const host = path.join(dir, "host-bin");
+  fs.mkdirSync(host);
+  for (const d of [path.dirname(process.execPath), "/usr/bin", "/bin"]) {
+    for (const name of fs.readdirSync(d)) {
+      if (names.includes(name) || fs.existsSync(path.join(host, name))) continue;
+      fs.symlinkSync(path.join(d, name), path.join(host, name));
+    }
+  }
+  if (shasum) {
+    fs.writeFileSync(path.join(host, "shasum"), `#!${process.execPath}
+const [, , , , file] = process.argv;
+const data = require("fs").readFileSync(file === "-" ? 0 : file);
+console.log(require("crypto").createHash("sha256").update(data).digest("hex") + "  " + file);
+`, { mode: 0o755 });
+  }
+  return host;
+}
+
+test("digests fall back to shasum and are never trusted when unavailable", () => {
+  const reference = fixture();
+  reference.run("setup");
+  fs.writeFileSync(path.join(reference.repo, "untracked.txt"), "local edit\\n");
+  assert.equal(reference.run("verify", ["--quick"]).code, 0);
+  const expected = reference.summary(reference.lastRun());
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "llmcatalog-host-"));
+  const mac = fixture({ path: hostWithout(tmp, ["sha256sum", "shasum"], true) });
+  assert.equal(mac.run("setup").code, 0);
+  fs.writeFileSync(path.join(mac.repo, "untracked.txt"), "local edit\\n");
+  assert.equal(mac.run("verify", ["--quick"]).code, 0);
+  const s = mac.summary(mac.lastRun());
+  assert.equal(s.lock_digest, expected.lock_digest);
+  assert.match(s.worktree_digest, /^[0-9a-f]{64}$/);
+  assert.equal(s.dirty, true);
+  assert.equal(mac.run("summarize", [mac.lastRun()]).code, 0);
+  fs.writeFileSync(path.join(mac.repo, "untracked.txt"), "another edit\\n");
+  assert.equal(mac.run("summarize", [mac.lastRun()]).code, 4, "untracked content changes are stale");
+
+  const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), "llmcatalog-host-"));
+  const none = fixture({ path: hostWithout(tmp2, ["sha256sum", "shasum"], false) });
+  none.run("setup");
+  const verify = none.run("verify", ["--quick"]);
+  assert.equal(verify.code, 3, verify.out);
+  const n = none.summary(none.lastRun());
+  assert.equal(n.status, "incomplete");
+  assert.equal(n.worktree_digest, "unavailable");
+  assert.ok(n.steps.every((x) => x.status === "passed"));
+  assert.equal(none.run("summarize", [none.lastRun()]).code, 3);
+  const json = JSON.parse(none.run("summarize", ["--json", none.lastRun()]).out);
+  assert.deepEqual(json.stale_reasons, ["lock_digest", "worktree_digest"]);
 });
