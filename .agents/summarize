@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Usage: .agents/summarize [--json] <run-dir>
+#
+# Reads a saved run without repeating any work and never starts Mix. Prints a short
+# verdict and the first actionable failure, or the full summary (schema v1) with --json.
+# A result recorded for another commit, lockfile or set of local edits is reported as stale.
+# Exit status: 0 passed and current, 1 failed, 3 incomplete, 4 stale, 2 usage error.
+
+source "$(dirname "$0")/lib/common.sh"
+json="" run_dir=""
+for arg in "$@"; do
+  case $arg in
+    -h|--help) print_help; exit 0 ;;
+    --json) json=--json ;;
+    -*) die "unknown option $arg (see --help)" ;;
+    *) [ -z "$run_dir" ] || die "expected one run directory"; run_dir=$arg ;;
+  esac
+done
+[ -n "$run_dir" ] || die "missing <run-dir> (see --help)"
+
+CURRENT_SHA=$(git_sha) CURRENT_LOCK_DIGEST=$(lock_digest) CURRENT_WORKTREE_DIGEST=$(worktree_digest) \
+  exec node "$AGENTS_DIR/lib/summary.mjs" show "$run_dir" $json

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Usage: .agents/resume
+#
+# Checks whether tools or inputs changed since the last successful .agents/setup,
+# for example after a restored workspace. Compares tool versions, mix.lock, mix.exs,
+# .tool-versions and the LLMDB data source with the setup stamp.
+# Never installs anything, changes the checkout or starts Mix.
+# Exit status: 0 when setup is still valid, 1 when .agents/setup must run again.
+
+source "$(dirname "$0")/lib/common.sh"
+case "${1:-}" in
+  -h|--help) print_help; exit 0 ;;
+  "") ;;
+  *) die "unknown option $1 (see --help)" ;;
+esac
+
+if [ ! -f "$STAMP" ]; then
+  echo "no setup recorded. Run: .agents/setup"
+  exit 1
+fi
+changes=$(diff <(current_inputs) "$STAMP" | sed -n 's/^< \([^=]*\)=\(.*\)/\1/p')
+if [ -z "$changes" ]; then
+  echo "unchanged: setup from $(node -e 'console.log(require("fs").statSync(process.argv[1]).mtime.toISOString())' "$STAMP") is still valid"
+  exit 0
+fi
+echo "changed since setup: $(echo "$changes" | paste -sd, -)"
+echo "Run: .agents/setup"
+exit 1

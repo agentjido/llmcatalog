@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Usage: .agents/benchmark [--local-integration]
+#
+# Times local catalog initialization, then warm catalog filtering, an exact model
+# lookup and a miss on fixed inputs. Records warmup, sample size, median and the
+# identity of each result in .agents/runs/<run>/benchmark.json.
+# Set BENCH_WARMUP (default 5) and BENCH_SAMPLES (default 50) to change the runs.
+# Uses the MIX_ENV=test build from .agents/setup and never contacts the public site.
+
+source "$(dirname "$0")/lib/common.sh"
+local_integration=0
+for arg in "$@"; do
+  case $arg in
+    -h|--help) print_help; exit 0 ;;
+    --local-integration) local_integration=1 ;;
+    *) die "unknown option $arg (see --help)" ;;
+  esac
+done
+require_data_source "$local_integration"
+
+run_init benchmark
+mix_env
+run_step preflight check .agents/preflight
+run_step benchmark check mix run .agents/lib/benchmark.exs "$REL_RUN_DIR/benchmark.json"
+run_finish

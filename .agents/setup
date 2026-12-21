@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Usage: .agents/setup [--local-integration]
+#
+# Prepares locked dependencies and caches for the CI test lane (MIX_ENV=test):
+# installs Hex and Rebar if missing, fetches deps from mix.lock without changing it,
+# compiles, installs the Tailwind and esbuild binaries and loads the packaged LLMDB catalog.
+# Needs network access to hex.pm, GitHub (heroicons) and the Tailwind and esbuild
+# downloads. Writes only deps/, _build/, ~/.mix archives and .agents/runs/.
+# It does not install system packages or touch a database. A second run reuses valid work.
+#   --local-integration  required when LLMDB_CHECKOUT points at a local LLMDB checkout
+# Exit status: 0 when ready, otherwise the first failing step's exit code.
+
+source "$(dirname "$0")/lib/common.sh"
+local_integration=0
+for arg in "$@"; do
+  case $arg in
+    -h|--help) print_help; exit 0 ;;
+    --local-integration) local_integration=1 ;;
+    *) die "unknown option $arg (see --help)" ;;
+  esac
+done
+require_data_source "$local_integration"
+
+run_init setup
+mix_env
+run_step preflight check .agents/preflight --system
+run_step hex check mix local.hex --if-missing --force
+run_step rebar check mix local.rebar --if-missing --force
+run_step deps check mix deps.get --check-locked
+run_step compile check mix compile
+run_step assets check mix assets.setup
+run_step catalog check mix run .agents/lib/catalog.exs "$REL_RUN_DIR/catalog.json"
+[ "$FAILED_EXIT" = 0 ] && current_inputs >"$STAMP"
+run_finish
