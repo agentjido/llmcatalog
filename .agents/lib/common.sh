@@ -12,7 +12,7 @@ SCHEMA_VERSION=1
 die() { echo "error: $*" >&2; exit 2; }
 
 # Prints the help text found in the calling script's leading comment block.
-print_help() { sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; }
+print_help() { awk 'NR == 1 { next } /^$/ { exit } { sub(/^# ?/, ""); print }' "$0"; }
 
 # Prints the SHA-256 of one file (or - for stdin). Uses sha256sum, or shasum on macOS,
 # and fails when neither works, so callers never record an empty digest.
@@ -41,7 +41,7 @@ worktree_digest() {
   if (
     cd "$ROOT" || exit 1
     git diff HEAD --binary || exit 1
-    files=$(git ls-files -o --exclude-standard -z | tr '\0' '\n') || exit 1
+    files=$(git ls-files -o --exclude-standard -z | tr '\000' '\n') || exit 1
     while IFS= read -r f; do
       [ -n "$f" ] || continue
       printf '%s ' "$f"
@@ -111,11 +111,8 @@ require_data_source() {
 run_init() {
   SCOPE=$1
   mkdir -p "$RUNS_DIR"
-  # One clock reading for both parts, so run directories sort in start order.
-  local now secs
-  now=$(ms_now)
-  secs=$((now / 1000))
-  RUN_DIR="$RUNS_DIR/$(date -u -d "@$secs" +%Y%m%dT%H%M%S 2>/dev/null || date -u -r "$secs" +%Y%m%dT%H%M%S).$(printf %03d $((now % 1000)))Z-$SCOPE-$$"
+  # One clock reading, such as 20261221T193316.503Z, so run directories sort in start order.
+  RUN_DIR="$RUNS_DIR/$(node -e 'console.log(new Date().toISOString().replace(/[-:]/g, ""))')-$SCOPE-$$"
   REL_RUN_DIR=${RUN_DIR#"$ROOT"/}
   mkdir -p "$RUN_DIR/logs"
   : >"$RUN_DIR/steps.tsv"
@@ -143,13 +140,8 @@ run_init() {
   echo "run: $REL_RUN_DIR ($SCOPE, $(data_source) catalog)"
 }
 
-# Milliseconds since the epoch. BSD date has no %N, so fall back to node there.
-ms_now() {
-  local t
-  t=$(date +%s%3N)
-  [[ $t =~ ^[0-9]+$ ]] || t=$(node -e 'console.log(Date.now())')
-  echo "$t"
-}
+# Milliseconds since the epoch. BSD date has no %N, so use node everywhere.
+ms_now() { node -e 'console.log(Date.now())'; }
 
 # run_step NAME KIND COMMAND...: KIND is "test" when the step must prove tests ran.
 # The exit code decides failure first. A test step that exits 0 still fails when it ran
@@ -181,7 +173,7 @@ run_step() {
   if [ "$status" != passed ]; then
     FAILED_EXIT=$code
     [ "$code" = 0 ] && { [ "$status" = incomplete ] && FAILED_EXIT=3 || FAILED_EXIT=1; }
-    tail -n 15 "$RUN_DIR/$log" | sed 's/^/    | /'
+    echo "    log: $REL_RUN_DIR/$log"
   fi
 }
 

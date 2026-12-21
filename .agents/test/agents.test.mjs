@@ -18,7 +18,7 @@ case $1 in
   run)
     if [ "$STUB_CATALOG" = fail ]; then echo "** (LLMDB.LoadError) catalog_checksum"; exit 1; fi
     echo '{"snapshot_id":"snap-1","history":{"available":false,"reason":":enoent"}}' >"$3" ;;
-  test) printf '%b\\n' "\${STUB_TEST_OUTPUT:-12 tests, 0 failures}"; exit "\${STUB_TEST_EXIT:-0}" ;;
+  test) printf '%s\\n' "\${STUB_TEST_OUTPUT:-12 tests, 0 failures}"; exit "\${STUB_TEST_EXIT:-0}" ;;
 esac
 `;
 
@@ -136,7 +136,7 @@ test("setup, warm resume, changed lockfile and a passing quick verify", () => {
   assert.match(changed.out, /changed since setup: mix_lock/);
   const blocked = f.run("verify", ["--quick"]);
   assert.equal(blocked.code, 1);
-  assert.match(blocked.out, /fix: \.agents\/setup/);
+  assert.match(fs.readFileSync(path.join(f.lastRun(), "logs/preflight.log"), "utf8"), /fix: \.agents\/setup/);
   assert.equal(f.run("summarize", [runDir]).code, 4, "an old pass is stale for new inputs");
 });
 
@@ -172,7 +172,9 @@ test("catalog startup failure is a failed step, unavailable history is not", () 
   f.run("setup");
   const verify = f.run("verify", ["--quick"], { STUB_CATALOG: "fail" });
   assert.equal(verify.code, 1);
-  assert.match(verify.out, /catalog +failed[\s\S]*LLMDB\.LoadError/);
+  assert.match(verify.out, /catalog +failed \(exit 1\)\n    log: \.agents\/runs\/[^/]+\/logs\/catalog\.log\n/);
+  assert.doesNotMatch(verify.out, /LoadError/, "raw log output stays in the log");
+  assert.match(fs.readFileSync(path.join(f.lastRun(), "logs/catalog.log"), "utf8"), /LLMDB\.LoadError/);
   assert.equal(f.summary(f.lastRun()).steps.find((x) => x.name === "test").status, "not_run");
 });
 
@@ -223,8 +225,8 @@ test("test counts cover ExUnit 1.20, older ExUnit and node output; exit codes wi
     ["Result: 70 passed, 6437 excluded", 0, 0, { tests: 70, failures: 0, excluded: 6437, skipped: 0 }, "passed"],
     ["Result: 68 passed, 2 failed, 1 skipped, 5 excluded", 2, 2, { tests: 70, failures: 2, excluded: 5, skipped: 1 }, "failed"],
     ["Result: 0 tests, 6437 excluded", 0, 1, { tests: 0, failures: 0, excluded: 6437, skipped: 0 }, "failed"],
-    ["Finished in 0.1 seconds\\n1 doctest, 12 tests, 1 failure, 3 excluded, 1 invalid", 2, 2, { tests: 13, failures: 2, excluded: 3, skipped: 0 }, "failed"],
-    ["\\x1b[32m12 tests, 0 failures\\x1b[0m", 0, 0, { tests: 12, failures: 0, excluded: 0, skipped: 0 }, "passed"],
+    ["Finished in 0.1 seconds\n1 doctest, 12 tests, 1 failure, 3 excluded, 1 invalid", 2, 2, { tests: 13, failures: 2, excluded: 3, skipped: 0 }, "failed"],
+    ["\x1b[32m12 tests, 0 failures\x1b[0m", 0, 0, { tests: 12, failures: 0, excluded: 0, skipped: 0 }, "passed"],
     ["0 tests, 0 failures, 40 excluded", 0, 1, { tests: 0, failures: 0, excluded: 40, skipped: 0 }, "failed"],
     ["Result: 70 passed, 6437 excluded", 5, 5, { tests: 70, failures: 0, excluded: 6437, skipped: 0 }, "failed"],
     ["compiled, but printed no summary", 0, 3, null, "incomplete"],
@@ -264,21 +266,21 @@ console.log(require("crypto").createHash("sha256").update(data).digest("hex") + 
 test("digests fall back to shasum and are never trusted when unavailable", () => {
   const reference = fixture();
   reference.run("setup");
-  fs.writeFileSync(path.join(reference.repo, "untracked.txt"), "local edit\\n");
+  fs.writeFileSync(path.join(reference.repo, "untracked.txt"), "local edit\n");
   assert.equal(reference.run("verify", ["--quick"]).code, 0);
   const expected = reference.summary(reference.lastRun());
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "llmcatalog-host-"));
   const mac = fixture({ path: hostWithout(tmp, ["sha256sum", "shasum"], true) });
   assert.equal(mac.run("setup").code, 0);
-  fs.writeFileSync(path.join(mac.repo, "untracked.txt"), "local edit\\n");
+  fs.writeFileSync(path.join(mac.repo, "untracked.txt"), "local edit\n");
   assert.equal(mac.run("verify", ["--quick"]).code, 0);
   const s = mac.summary(mac.lastRun());
   assert.equal(s.lock_digest, expected.lock_digest);
   assert.match(s.worktree_digest, /^[0-9a-f]{64}$/);
   assert.equal(s.dirty, true);
   assert.equal(mac.run("summarize", [mac.lastRun()]).code, 0);
-  fs.writeFileSync(path.join(mac.repo, "untracked.txt"), "another edit\\n");
+  fs.writeFileSync(path.join(mac.repo, "untracked.txt"), "another edit\n");
   assert.equal(mac.run("summarize", [mac.lastRun()]).code, 4, "untracked content changes are stale");
 
   const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), "llmcatalog-host-"));
