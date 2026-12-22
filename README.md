@@ -81,16 +81,16 @@ clear `CATALOG_SQLITE_PATH` and restart with the packaged CDB and history bundle
 
 ```elixir
 # List all providers
-LLMDb.provider()
+LLMDB.providers()
 
 # List all models
-LLMDb.model()
+LLMDB.models()
 
 # Find models with specific capabilities
-LLMDb.model()
+LLMDB.models()
 |> Enum.filter(fn model ->
   caps = model.capabilities || %{}
-  caps[:chat] and get_in(caps, [:tools, :enabled])
+  caps[:chat] == true and get_in(caps, [:tools, :enabled]) == true
 end)
 ```
 
@@ -98,8 +98,11 @@ end)
 
 ### Prerequisites
 
-- Elixir 1.14+
-- Erlang/OTP 25+
+- Elixir 1.18 on OTP 27 or Elixir 1.20.4 on OTP 29.1.2
+- Node.js 20.11 or later, pkg-config and libvips
+
+Use the [agent scripts](AGENTS.md#agent-scripts) for locked setup, offline checks and
+local integration. The application does not need a database.
 
 ### Setup
 
@@ -124,7 +127,9 @@ iex -S mix phx.server
 
 ## Deployment
 
-The application is configured for deployment to standard Phoenix hosting platforms.
+Every push to `main` starts a production deployment to `llmdb-prod`. Read the
+[deployment and recovery plan](DEPLOYMENT.md) before you merge. See the
+[domain runbook](llmcatalog_runbook.md) for redirects and the legacy MCP endpoint.
 
 ### Environment Variables
 

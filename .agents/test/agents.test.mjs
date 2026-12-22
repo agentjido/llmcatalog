@@ -1,4 +1,4 @@
-// Offline acceptance tests for the .agents commands: node --test .agents/test
+// Offline acceptance tests for the .agents commands: node --test .agents/test/*.test.mjs
 // Each test copies the commands into a disposable Git checkout and puts stub mix,
 // elixir, erl and pkg-config first on PATH, so no Mix project, network or BEAM is needed.
 import { test } from "node:test";
@@ -216,12 +216,28 @@ test("LLMDB_CHECKOUT needs an explicit local integration run and is identified s
   assert.equal(s.data.source, "checkout");
   assert.equal(s.data.llmdb_checkout_revision, git(checkout, "rev-parse", "HEAD"));
   assert.ok(!JSON.stringify(s).includes(checkout), "checkout path stays out of the summary");
+
+  const report = f.lastRun();
+  assert.equal(f.run("summarize", [report], env).code, 0);
+  assert.equal(f.run("summarize", [report]).code, 4, "a checkout result cannot verify Hex");
+  fs.writeFileSync(path.join(checkout, "mix.exs"), "edit");
+  assert.equal(f.run("resume", [], env).code, 1);
+  assert.equal(f.run("summarize", [report], env).code, 4, "local data changed");
+  git(checkout, "commit", "-qam", "change catalog inputs");
+  const stale = f.run("summarize", ["--json", report], env);
+  assert.equal(stale.code, 4);
+  assert.ok(JSON.parse(stale.out).stale_reasons.includes("llmdb_checkout_revision"));
 });
 
 test("test counts cover ExUnit 1.20, older ExUnit and node output; exit codes win", () => {
   const f = fixture();
   f.run("setup");
   const cases = [
+    ["Result: 1/2 passed, 1 skipped, 1 excluded\nFailed: 1 test", 2, 2, { tests: 2, failures: 1, excluded: 1, skipped: 1 }, "failed"],
+    ["Result: 0/1 passed", 0, 1, { tests: 1, failures: 1, excluded: 0, skipped: 0 }, "failed"],
+    ["Result: 29/34 passed\nFailed: 5 tests", 2, 2, { tests: 34, failures: 5, excluded: 0, skipped: 0 }, "failed"],
+    ["12 tests, 0 failures, 12 excluded", 0, 1, { tests: 12, failures: 0, excluded: 12, skipped: 0 }, "failed"],
+    ["# tests 3\n# pass 0\n# fail 0\n# skipped 3", 0, 1, { tests: 3, failures: 0, excluded: 0, skipped: 3 }, "failed"],
     ["Result: 70 passed, 6437 excluded", 0, 0, { tests: 70, failures: 0, excluded: 6437, skipped: 0 }, "passed"],
     ["Result: 68 passed, 2 failed, 1 skipped, 5 excluded", 2, 2, { tests: 70, failures: 2, excluded: 5, skipped: 1 }, "failed"],
     ["Result: 0 tests, 6437 excluded", 0, 1, { tests: 0, failures: 0, excluded: 6437, skipped: 0 }, "failed"],

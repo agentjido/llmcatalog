@@ -15,6 +15,38 @@ defmodule PetalBoilerplateWeb.ModelMetadataControllerTest do
     refute Map.has_key?(model, "base_url")
   end
 
+  test "each Helium offer matches its own packaged limits and prices", %{conn: conn} do
+    id = "gemini-helium"
+
+    for provider <- [:google, :google_vertex] do
+      assert {:ok, offer, revision} =
+               LLMDB.model(provider, id, match: :exact, catalog: :base, with_revision: true)
+
+      name = Atom.to_string(provider)
+      browse = PetalBoilerplate.Catalog.get_model(name, id)
+      assert browse.provider == provider
+      assert browse.model_id == id
+      assert browse.limits == offer.limits
+      assert browse.cost == offer.cost
+      assert browse.pricing == offer.pricing
+      assert is_integer(offer.limits.context) and offer.limits.context > 0
+      assert is_number(offer.cost.input) and is_number(offer.cost.output)
+      assert [_ | _] = offer.pricing.components
+
+      path = "/api/v1/models/#{name}/#{id}"
+
+      assert %{"snapshot_id" => snapshot, "model" => %{"id" => ^id, "provider" => ^name} = model} =
+               json_response(get(conn, path), 200)
+
+      assert snapshot == revision.snapshot_id
+
+      expected =
+        offer |> Map.take([:limits, :cost, :pricing]) |> Jason.encode!() |> Jason.decode!()
+
+      assert Map.take(model, ~w(limits cost pricing)) == expected
+    end
+  end
+
   test "serves an exact model even when another offer claims its ID as an alias", %{conn: conn} do
     conn = get(conn, "/api/v1/models/xai/grok-code-fast-1")
 

@@ -39,7 +39,7 @@ worktree_digest() {
   local tmp digest=unavailable
   tmp=$(mktemp) || { echo unavailable; return; }
   if (
-    cd "$ROOT" || exit 1
+    cd "${1:-$ROOT}" || exit 1
     git diff HEAD --binary || exit 1
     files=$(git ls-files -o --exclude-standard -z | tr '\000' '\n') || exit 1
     while IFS= read -r f; do
@@ -67,7 +67,14 @@ llm_db_lock() { sed -n 's/^ *"llm_db": {:hex, :llm_db, "\([^"]*\)", "\([^"]*\)".
 data_source() { [ -n "${LLMDB_CHECKOUT:-}" ] && echo checkout || echo hex; }
 
 checkout_revision() {
+  [ -n "${LLMDB_CHECKOUT:-}" ] || return 0
+  [ -z "$(git -C "$LLMDB_CHECKOUT" rev-parse --show-prefix 2>/dev/null)" ] || { echo unknown; return; }
   git -C "$LLMDB_CHECKOUT" rev-parse HEAD 2>/dev/null || echo unknown
+}
+
+checkout_digest() {
+  [ -n "${LLMDB_CHECKOUT:-}" ] || return 0
+  worktree_digest "$LLMDB_CHECKOUT"
 }
 
 # Inputs that make setup work stale. Resume compares them with the setup stamp.
@@ -83,7 +90,8 @@ current_inputs() {
   echo "tool_versions=$(sha256 "$ROOT/.tool-versions" 2>/dev/null || echo unavailable)"
   echo "llm_db=${lock%% *}"
   echo "data_source=$(data_source)"
-  [ -n "${LLMDB_CHECKOUT:-}" ] && echo "llmdb_checkout_revision=$(checkout_revision)"
+  [ -n "${LLMDB_CHECKOUT:-}" ] && printf "llmdb_checkout_revision=%s\nllmdb_checkout_digest=%s\n" \
+    "$(checkout_revision)" "$(checkout_digest)"
   return 0
 }
 
@@ -134,7 +142,8 @@ run_init() {
     echo "data.source=$(data_source)"
     echo "data.llm_db_locked_version=${lock%% *}"
     echo "data.llm_db_hex_checksum=${lock##* }"
-    [ -n "${LLMDB_CHECKOUT:-}" ] && echo "data.llmdb_checkout_revision=$(checkout_revision)"
+    [ -n "${LLMDB_CHECKOUT:-}" ] && printf "data.llmdb_checkout_revision=%s\ndata.llmdb_checkout_digest=%s\n" \
+      "$(checkout_revision)" "$(checkout_digest)"
   } >"$RUN_DIR/meta.env"
   trap 'run_interrupted' INT TERM
   echo "run: $REL_RUN_DIR ($SCOPE, $(data_source) catalog)"
@@ -164,6 +173,7 @@ run_step() {
     status=failed
   elif [ "$kind" = test ]; then
     case $(node "$AGENTS_DIR/lib/summary.mjs" tests "$RUN_DIR/$log") in
+      failed) status=failed; echo "test summary reports failures" >>"$RUN_DIR/$log" ;;
       0) status=failed; echo "no tests ran" >>"$RUN_DIR/$log" ;;
       unknown) status=incomplete; echo "no test count found in the output" >>"$RUN_DIR/$log" ;;
     esac

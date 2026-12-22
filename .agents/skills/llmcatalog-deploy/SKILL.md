@@ -6,9 +6,8 @@ description: "Decide whether a specific llmcatalog.dev release on Fly.io can pro
 # llmcatalog deploy decisions
 
 This skill returns **go, hold or recommend rollback** for one candidate SHA. It is a
-read-only plan. Operational steps come from the
-[deployment plan (#161)](https://github.com/agentjido/llmcatalog/issues/161); until that
-runbook is reviewed, every remote step below is a proposal for the owner, not an action.
+read-only plan. Follow the [deployment and recovery plan](../../../DEPLOYMENT.md).
+Report missing evidence and leave remote actions to the authorized operator.
 
 Do not use it to choose or adopt LLMDB data. "Is Gemini Helium in the next `llm_db`
 release?" belongs to [llmcatalog-data-update](../llmcatalog-data-update/SKILL.md).
@@ -31,10 +30,10 @@ release?" belongs to [llmcatalog-data-update](../llmcatalog-data-update/SKILL.md
 
 ## Procedure
 
-1. **Collect evidence.** Candidate SHA; CI run for it; image build and deploy run for each
-   target; running release and image ID from Fly (`fly releases --image`, run by an owner
-   with read access); locked `llm_db` version from `mix.lock`; expected snapshot ID and
-   history checkpoint; last verified rollback release. Mark each item found or missing.
+1. **Collect evidence.** Record the candidate SHA and CI run, then the image build
+   and deploy run for each target. Use section 2 of the plan for the running release,
+   image digest and `GH_SHA` label. Record the locked `llm_db` version, snapshot ID,
+   history checkpoint and last verified rollback release. Mark missing evidence.
    Never ask for or print tokens.
 2. **Local evidence.** Run `.agents/verify` on the candidate SHA, then
    `.agents/summarize --json <run-dir>`. Require `status: passed`, `freshness: current`
@@ -57,7 +56,7 @@ release?" belongs to [llmcatalog-data-update](../llmcatalog-data-update/SKILL.md
 
 | Situation | Step that stops | Result |
 | --- | --- | --- |
-| Image never built (deploy run failed before release) | 4 | Hold. Old release still serves; no rollback. |
+| Image never built (deploy run failed before release) | 4 | Hold. Check the running image before recommending recovery. |
 | Promotion SHA differs from the staged SHA | 3 | Hold. Stage the new SHA or promote the staged one. |
 | `/status` ok but exact API snapshot differs from expected | 4 | Hold, or rollback if users get wrong data. |
 | Stage and prod image IDs differ for one SHA | 4 | Expected; verify prod on its own. |
@@ -71,15 +70,14 @@ Prompt: "Can prod go out for `1fa3666`? CI is green."
 
 Decision: CI run passed. [Deploy Fly PROD run 50410291069](https://github.com/agentjido/llmcatalog/actions/runs/50410291069)
 failed while building the image: `mix deps.get` could not fetch a git dependency. No
-release was created, so production still serves an earlier release whose SHA the site
-cannot report.
+image was built by that run. Check the Fly image label to identify the live SHA.
 
 Result:
 
 ```text
 Decision: HOLD (image never built; not a bad release)
 Candidate: 1fa3666  CI: passed  Image: build failed  Release: none
-Running: unknown revision (needs `fly releases --image` from an owner)
-Local: .agents/verify full passed, llm_db 2026.12.3, snapshot 2f528e5f84af
-Next owner decision: re-run the prod deploy for 1fa3666 (one dispatch), then verify step 4.
+Running revision unknown until the owner confirms the Fly image and GH_SHA
+Local report unavailable for that historical build
+Next step is to check the current main commit before the owner considers one retry.
 ```

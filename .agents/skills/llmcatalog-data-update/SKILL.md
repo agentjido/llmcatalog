@@ -44,7 +44,7 @@ to [llmcatalog-deploy](../llmcatalog-deploy/SKILL.md).
    and [the catalog artifact tests](../../../test/petal_boilerplate/catalog_artifact_test.exs).
 5. **Hand off.** Return adopt, hold or no-op with before and after evidence and pass the
    candidate SHA to llmcatalog-deploy ([#163](https://github.com/agentjido/llmcatalog/issues/163),
-   plan in [#161](https://github.com/agentjido/llmcatalog/issues/161)). Stop before merge:
+   [deployment and recovery plan](../../../DEPLOYMENT.md)). Stop before merge:
    a push to `main` deploys production.
 
 ## Results
