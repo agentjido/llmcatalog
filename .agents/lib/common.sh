@@ -64,6 +64,15 @@ vips_version() { pkg-config --modversion vips 2>/dev/null || echo missing; }
 # Locked llm_db version and Hex checksum from mix.lock.
 llm_db_lock() { sed -n 's/^ *"llm_db": {:hex, :llm_db, "\([^"]*\)", "\([^"]*\)".*/\1 \2/p' "$ROOT/mix.lock"; }
 
+setup_command() {
+  echo ".agents/setup${LLMDB_CHECKOUT:+ --local-integration}"
+}
+
+checkout_lock_digest() {
+  [ -n "${LLMDB_CHECKOUT:-}" ] || return 0
+  sha256 "$ROOT/_build/llmdb-checkout.lock" 2>/dev/null || echo unavailable
+}
+
 data_source() { [ -n "${LLMDB_CHECKOUT:-}" ] && echo checkout || echo hex; }
 
 checkout_revision() {
@@ -90,6 +99,7 @@ current_inputs() {
   echo "tool_versions=$(sha256 "$ROOT/.tool-versions" 2>/dev/null || echo unavailable)"
   echo "llm_db=${lock%% *}"
   echo "data_source=$(data_source)"
+  [ -n "${LLMDB_CHECKOUT:-}" ] && echo "llmdb_checkout_lock=$(checkout_lock_digest)"
   [ -n "${LLMDB_CHECKOUT:-}" ] && printf "llmdb_checkout_revision=%s\nllmdb_checkout_digest=%s\n" \
     "$(checkout_revision)" "$(checkout_digest)"
   return 0
@@ -140,6 +150,7 @@ run_init() {
     echo "tool.node=$(node_version)"
     echo "tool.libvips=$(vips_version)"
     echo "data.source=$(data_source)"
+    [ "$SCOPE" != setup ] && [ -n "${LLMDB_CHECKOUT:-}" ] && echo "data.llmdb_checkout_lock=$(checkout_lock_digest)"
     echo "data.llm_db_locked_version=${lock%% *}"
     echo "data.llm_db_hex_checksum=${lock##* }"
     [ -n "${LLMDB_CHECKOUT:-}" ] && printf "data.llmdb_checkout_revision=%s\ndata.llmdb_checkout_digest=%s\n" \

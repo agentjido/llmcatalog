@@ -51,8 +51,10 @@ whose commit, lockfile or worktree digest could not be computed is never a pass.
 
 The locked Hex release is the default catalog. To test a local LLMDB checkout, set
 `LLMDB_CHECKOUT` to a Git checkout and pass `--local-integration` to setup and verify.
-Keep the same variable for resume and summarize. The report records the local revision
-and worktree digest. Use a separate locked Hex run for release evidence.
+Setup copies the release pins into `_build/llmdb-checkout.lock` and resolves extra
+checkout dependencies there. Keep the same variable for resume and summarize. The
+report records the local revision, worktree digest and checkout lock digest. Unset
+`LLMDB_CHECKOUT` and run setup again for locked Hex release evidence.
 
 ```sh
 .agents/setup && .agents/verify --quick && .agents/summarize --json "$(ls -d .agents/runs/*-quick-* | tail -1)"

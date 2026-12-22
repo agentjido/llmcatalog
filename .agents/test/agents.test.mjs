@@ -41,7 +41,7 @@ function fixture({ path: hostPath = `${path.dirname(process.execPath)}:/usr/bin:
     "mix.exs": "defmodule Fixture.MixProject do\nend\n",
     "mix.lock": '%{\n  "llm_db": {:hex, :llm_db, "2026.12.3", "abc123", [:mix], [], "hexpm", "def456"},\n}\n',
     ".tool-versions": "erlang 27\nelixir 1.18.4\n",
-    ".gitignore": "/.agents/runs/\n/deps/\n",
+    ".gitignore": "/.agents/runs/\n/deps/\n/_build/\n",
     "assets/js/webmcp.test.js": 'require("node:test").test("registers", () => {});\n',
   };
   for (const [name, body] of Object.entries(files)) {
@@ -209,7 +209,15 @@ test("LLMDB_CHECKOUT needs an explicit local integration run and is identified s
   assert.match(refused.out, /--local-integration/);
   assert.equal(f.run("verify", ["--quick", "--local-integration"]).code, 2, "flag without checkout");
 
+  const lock = path.join(f.repo, "mix.lock");
+  const tracked = fs.readFileSync(lock, "utf8");
+  const localLock = path.join(f.repo, "_build/llmdb-checkout.lock");
+  assert.match(f.run("preflight", [], env).out, /\.agents\/setup --local-integration/);
   assert.equal(f.run("setup", ["--local-integration"], env).code, 0);
+  assert.ok(f.mixCalls().includes("deps.get"), "the checkout can have additional dependencies");
+  assert.equal(fs.readFileSync(localLock, "utf8"), tracked);
+  assert.equal(fs.readFileSync(lock, "utf8"), tracked);
+  assert.equal(f.run("resume", [], env).code, 0);
   assert.equal(f.run("resume").code, 1, "switching back to Hex invalidates setup");
   assert.equal(f.run("verify", ["--quick", "--local-integration"], env).code, 0);
   const s = f.summary(f.lastRun());
@@ -220,6 +228,12 @@ test("LLMDB_CHECKOUT needs an explicit local integration run and is identified s
   const report = f.lastRun();
   assert.equal(f.run("summarize", [report], env).code, 0);
   assert.equal(f.run("summarize", [report]).code, 4, "a checkout result cannot verify Hex");
+  fs.appendFileSync(localLock, "change");
+  assert.equal(f.run("resume", [], env).code, 1);
+  assert.match(f.run("preflight", [], env).out, /\.agents\/setup --local-integration/);
+  assert.equal(f.run("summarize", [report], env).code, 4, "checkout lock changed");
+  fs.writeFileSync(localLock, tracked);
+  assert.equal(f.run("summarize", [report], env).code, 0);
   fs.writeFileSync(path.join(checkout, "mix.exs"), "edit");
   assert.equal(f.run("resume", [], env).code, 1);
   assert.equal(f.run("summarize", [report], env).code, 4, "local data changed");

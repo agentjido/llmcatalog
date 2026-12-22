@@ -72,7 +72,7 @@ function build(runDir) {
   const benchFile = path.join(runDir, "benchmark.json");
   const finished = !fs.existsSync(path.join(runDir, "interrupted"));
   const checkoutKnown = meta["data.source"] !== "checkout" ||
-    (known(meta["data.llmdb_checkout_revision"]) && known(meta["data.llmdb_checkout_digest"]));
+    (known(meta["data.llmdb_checkout_lock"]) && known(meta["data.llmdb_checkout_revision"]) && known(meta["data.llmdb_checkout_digest"]));
   const identified = checkoutKnown && known(meta.sha) && known(meta.lock_digest) && known(meta.worktree_digest);
   const status = steps.some((s) => s.status === "failed")
     ? "failed"
@@ -134,6 +134,8 @@ const reasons = [
 ].filter(([key, current]) => !known(current) || summary[key] !== current).map(([key]) => key);
 if (summary.data.source !== process.env.CURRENT_SOURCE) reasons.push("data_source");
 if (summary.data.source === "checkout") {
+  const lock = process.env.CURRENT_CHECKOUT_LOCK;
+  if (!known(lock) || summary.data.llmdb_checkout_lock !== lock) reasons.push("llmdb_checkout_lock");
   const { CURRENT_CHECKOUT_REVISION: revision, CURRENT_CHECKOUT_DIGEST: digest } = process.env;
   if (!known(revision) || summary.data.llmdb_checkout_revision !== revision) reasons.push("llmdb_checkout_revision");
   if (!known(digest) || summary.data.llmdb_checkout_digest !== digest) reasons.push("llmdb_checkout_digest");

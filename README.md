@@ -22,15 +22,21 @@ This site is powered by [llm_db](https://hex.pm/packages/llm_db), an Elixir pack
 The site uses the CDB in the LLMDB Hex package. The lockfile pins the exact
 version. The dependency update workflow checks Hex for new releases.
 
-To test a local checkout or an unpacked Hex package, run these commands
-from the site directory. Set the path to the directory that contains the
-LLMDB `mix.exs`.
+To test a local Git checkout, set the path to the directory that contains
+the LLMDB `mix.exs`. The site uses a separate `_build/llmdb-checkout.lock`.
+Run the following commands from the site directory.
 
 ```sh
 export LLMDB_CHECKOUT=/absolute/path/to/llmdb
-mix deps.get
-mix test
+.agents/setup --local-integration
+.agents/verify --local-integration
+unset LLMDB_CHECKOUT
+.agents/setup
 ```
+
+For an unpacked Hex package, set `LLMDB_CHECKOUT` to its directory and
+run `mix deps.get` and `mix test` directly. Unset the variable afterwards.
+Only use the default locked Hex run as evidence for a release.
 
 ### Download one model definition
 
