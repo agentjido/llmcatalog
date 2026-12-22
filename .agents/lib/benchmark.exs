@@ -7,7 +7,7 @@ warmup = String.to_integer(System.get_env("BENCH_WARMUP", "5"))
 samples = String.to_integer(System.get_env("BENCH_SAMPLES", "50"))
 filters = Catalog.parse_filters(%{"search" => "gpt", "caps" => "tools", "ctx" => "100000"})
 sort = %{by: :newest, dir: :desc}
-{provider, id} = {"openrouter", "openai/gpt-3.5-turbo-0613"}
+{provider, id} = {"openrouter", "openai/gpt-5.4"}
 
 identity = fn
   models when is_list(models) ->
@@ -61,6 +61,14 @@ result = %{
       "openai:no-such-model"
     )
 }
+
+unless result.exact.result == "#{result.exact.input}@#{result.snapshot_id}" do
+  raise "expected #{result.exact.input} in the active snapshot, got #{result.exact.result}"
+end
+
+unless result.miss.result == identity.({:error, :not_found}) do
+  raise "expected a miss for #{result.miss.input}, got #{result.miss.result}"
+end
 
 File.write!(out, Jason.encode!(result, pretty: true))
 

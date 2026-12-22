@@ -60,7 +60,7 @@ against its matching metadata before it replaces the local checkpoint.
 
 `GET /api/v1/models/{provider}/{model_id}` returns the exact offer, the
 snapshot ID, and the response schema version. Keep the slash segments in IDs
-such as `openai/gpt-3.5-turbo-0613` for OpenRouter.
+such as `openai/gpt-5.4` for OpenRouter.
 
 ### SQLite pilot
 

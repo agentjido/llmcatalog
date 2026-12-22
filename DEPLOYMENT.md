@@ -173,9 +173,9 @@ for p in google google_vertex; do
     and .model.limits.context > 0 and (.model.pricing.components | length) > 0
   ' "$out/$p.json"
 done
-get_ok /api/v1/models/openrouter/openai/gpt-3.5-turbo-0613 slash.json
+get_ok /api/v1/models/openrouter/openai/gpt-5.4 slash.json
 jq -e --arg s "$snapshot" '.snapshot_id == $s and .model.provider == "openrouter"
-  and .model.id == "openai/gpt-3.5-turbo-0613"' "$out/slash.json"
+  and .model.id == "openai/gpt-5.4"' "$out/slash.json"
 test "$(curl -sS --max-time 30 -o "$out/miss.json" -w '%{http_code}' \
   "$base/api/v1/models/openai/no-such-model")" = 404
 get_ok '/api/v1/models/google/gemini-helium?format=definition' model.json
