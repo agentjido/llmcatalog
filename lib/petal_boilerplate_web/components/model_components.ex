@@ -2835,11 +2835,13 @@ defmodule PetalBoilerplateWeb.ModelComponents do
 
   defp format_component_unit(component) do
     per = map_value(component, :per)
-    unit = component |> map_value(:unit) |> value_or("unit")
+    unit = component |> map_value(:unit) |> value_or("unit") |> to_string()
+    plural = if unit == "query", do: "queries", else: unit <> "s"
 
     case per do
-      1_000_000 -> "1M #{unit}s"
-      value when is_integer(value) -> "#{ModelLive.format_number(value)} #{unit}s"
+      1 -> "1 #{unit}"
+      1_000_000 -> "1M #{plural}"
+      value when is_integer(value) -> "#{ModelLive.format_number(value)} #{plural}"
       _ -> unit
     end
   end

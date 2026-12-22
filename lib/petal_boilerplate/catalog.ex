@@ -269,12 +269,24 @@ defmodule PetalBoilerplate.Catalog do
   end
 
   @doc """
-  Formats a cost value as a dollar amount.
+  Formats a dollar amount with at least two decimal places. Catalog rates can
+  include fractions of a cent, even when the unit is a million tokens.
   """
   def format_cost(nil), do: "N/A"
 
-  def format_cost(cost) when is_number(cost) do
-    "$#{:erlang.float_to_binary(cost * 1.0, decimals: 2)}"
+  def format_cost(cost) when is_integer(cost), do: "$#{cost}.00"
+
+  def format_cost(cost) when is_float(cost) do
+    # Nine places cover catalog rates without exposing floating-point noise.
+    # Keep smaller nonzero rates visible if the catalog adds them.
+    case :erlang.float_to_binary(cost, [:compact, decimals: 9]) do
+      zero when zero in ["0.0", "-0.0"] and cost != 0.0 ->
+        "$#{cost}"
+
+      price ->
+        [dollars, fraction] = String.split(price, ".")
+        "$#{dollars}.#{String.pad_trailing(fraction, 2, "0")}"
+    end
   end
 
   # Private functions
