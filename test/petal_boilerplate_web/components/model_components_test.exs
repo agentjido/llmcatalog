@@ -74,6 +74,28 @@ defmodule PetalBoilerplateWeb.ModelComponentsTest do
     assert html =~ "provider=Anthropic"
   end
 
+  test "pricing components show fractional cents and the correct unit for each quantity" do
+    components = [
+      %{id: "token.cache_read", unit: "token", per: 1_000_000, rate: 0.075},
+      %{id: "tool.web_search", unit: "query", per: 1_000, rate: 14},
+      %{id: "tool.lookup", unit: "call", per: 1, rate: 0.00012}
+    ]
+
+    html =
+      render_component(&ModelComponents.model_detail_modal/1,
+        model: %{advanced_model() | pricing: %{components: components}},
+        history_events: [],
+        history_meta: %{},
+        history_available: false,
+        history_api_url: nil
+      )
+
+    prices = html |> Floki.parse_fragment!() |> Floki.find("td") |> Enum.map(&Floki.text/1)
+    assert "$0.075 / 1M tokens" in prices
+    assert "$14.00 / 1,000 queries" in prices
+    assert "$0.00012 / 1 call" in prices
+  end
+
   test "comparison modal renders advanced capability and input limit columns" do
     html =
       render_component(&ModelComponents.comparison_modal/1,

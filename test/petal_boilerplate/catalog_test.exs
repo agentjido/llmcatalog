@@ -31,6 +31,18 @@ defmodule PetalBoilerplate.CatalogTest do
     :ok
   end
 
+  test "format_cost keeps fractional cents and at least two decimal places" do
+    assert Catalog.format_cost(nil) == "N/A"
+    assert Catalog.format_cost(0) == "$0.00"
+    assert Catalog.format_cost(14) == "$14.00"
+    assert Catalog.format_cost(1.5) == "$1.50"
+    assert Catalog.format_cost(0.075) == "$0.075"
+    assert Catalog.format_cost(0.00012) == "$0.00012"
+    assert Catalog.format_cost(0.023057694) == "$0.023057694"
+    assert Catalog.format_cost(1.7999999999999998) == "$1.80"
+    assert Catalog.format_cost(1.0e-10) == "$1.0e-10"
+  end
+
   test "list_all_models backfills history metadata for a stale cache" do
     [target_model | _] = Catalog.list_all_models() |> Enum.take(3)
 
