@@ -57,7 +57,6 @@ defmodule PetalBoilerplateWeb.ModelMetadataControllerTest do
   test "keeps exact IDs and status in downloaded definitions", %{conn: conn} do
     for {provider, id, fields} <- [
           {"openai", "gpt-6.3-astra", %{"provider_model_id" => "gpt-6.3-astra"}},
-          {"moneo", "Claude Haiku 5.5", %{}},
           {"amazon_bedrock", "amazon.nova-sonic-v1:0", %{"retired" => true}},
           {"302ai", "MiniMax-M1", %{"catalog_only" => true}}
         ] do
@@ -70,6 +69,22 @@ defmodule PetalBoilerplateWeb.ModelMetadataControllerTest do
     end
 
     assert json_response(get(conn, "/api/v1/models/openai/unknown?format=definition"), 404)
+  end
+
+  test "definition links preserve spaces when an offer leaves the catalog", %{conn: conn} do
+    # The locked release includes this ID. Newer catalogs can omit it.
+    id = "Claude Haiku 5.5"
+    path = PetalBoilerplateWeb.PublicRoutes.model_definition_path("moneo", id)
+    assert path == "/api/v1/models/moneo/Claude%20Haiku%205.5?format=definition"
+
+    conn = get(conn, path)
+    assert %{"provider" => "moneo", "id" => [^id]} = conn.path_params
+
+    if Enum.any?(LLMDB.models(:moneo), &(&1.id == id)) do
+      assert %{"model" => %{"provider" => "moneo", "id" => ^id}} = json_response(conn, 200)
+    else
+      assert %{"code" => "model_not_found"} = json_response(conn, 404)
+    end
   end
 
   @tag timeout: 120_000
