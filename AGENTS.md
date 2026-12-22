@@ -42,24 +42,28 @@ libvips mode, never call Fly, secrets or the public site, and keep tracked files
   code, duration, test counts and relative log path.
 
 Each run writes an ignored `.agents/runs/<run>/` directory. Commands exit with the first
-failing step's exit code. A test step that exits 0 still fails (exit 1) when it ran no
-tests, including all excluded, and is incomplete (exit 3) when no test count is found.
+failing step's exit code. If a test command exits 0, the script still fails (exit 1)
+when no tests ran or the summary reports failures. It reports an incomplete run
+(exit 3) when it cannot read a test count.
 Interrupted runs exit 130. `summarize` exits 0 for a current pass, 1 failed, 3 incomplete
-and 4 stale, meaning the commit, lockfile or local edits changed since the run. A run
+and 4 stale if the site, lockfile, data source or local LLMDB checkout changed. A run
 whose commit, lockfile or worktree digest could not be computed is never a pass.
 
 The locked Hex release is the default catalog. To test a local LLMDB checkout, set
-`LLMDB_CHECKOUT` and pass `--local-integration`; results record the checkout revision as
-`data.llmdb_checkout_revision` and are not evidence for a published package.
+`LLMDB_CHECKOUT` to a Git checkout and pass `--local-integration` to setup and verify.
+Setup copies the release pins into `_build/llmdb-checkout.lock` and resolves extra
+checkout dependencies there. Keep the same variable for resume and summarize. The
+report records the local revision, worktree digest and checkout lock digest. Unset
+`LLMDB_CHECKOUT` and run setup again for locked Hex release evidence.
 
 ```sh
 .agents/setup && .agents/verify --quick && .agents/summarize --json "$(ls -d .agents/runs/*-quick-* | tail -1)"
 ```
 
-CI still covers what these scripts cannot: the second Elixir/OTP lane, a clean cache, and
-everything after merge. A push to `main` deploys production; see
-[#161](https://github.com/agentjido/llmcatalog/issues/161). The scripts' own tests run
-with `node --test .agents/test`.
+CI checks both Elixir/OTP lanes. Fly builds the release image separately.
+A push to `main` deploys production. Follow the
+[deployment and recovery plan](DEPLOYMENT.md) before merging.
+Run the script tests with `node --test .agents/test/*.test.mjs`.
 
 ## Architecture
 

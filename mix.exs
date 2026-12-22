@@ -2,6 +2,8 @@ defmodule PetalBoilerplate.MixProject do
   use Mix.Project
 
   def project do
+    {lockfile, catalog} = catalog_dependencies()
+
     [
       app: :petal_boilerplate,
       version: "0.1.0",
@@ -9,7 +11,8 @@ defmodule PetalBoilerplate.MixProject do
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
-      deps: deps(),
+      lockfile: lockfile,
+      deps: deps() ++ catalog,
       listeners: [Phoenix.CodeReloader]
     ]
   end
@@ -33,11 +36,11 @@ defmodule PetalBoilerplate.MixProject do
   # Type `mix help deps` for examples and options.
   defp catalog_dependencies do
     case System.get_env("LLMDB_CHECKOUT") do
-      nil ->
-        [{:llm_db, "~> 2026.12.3"}]
+      path when path in [nil, ""] ->
+        {"mix.lock", [{:llm_db, "~> 2026.12.3"}]}
 
       path ->
-        [{:llm_db, path: path, override: true}]
+        {"_build/llmdb-checkout.lock", [{:llm_db, path: path, override: true}]}
     end
   end
 
@@ -94,7 +97,7 @@ defmodule PetalBoilerplate.MixProject do
       {:jsv, "~> 0.28.3", only: :test},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:rename_project, "~> 0.1.0", only: :dev}
-    ] ++ catalog_dependencies()
+    ]
   end
 
   # Aliases are shortcuts or tasks specific to the current project.

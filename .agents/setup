@@ -8,6 +8,7 @@
 # downloads. Writes only deps/, _build/, ~/.mix archives and .agents/runs/.
 # It does not install system packages or touch a database. A second run reuses valid work.
 #   --local-integration  required when LLMDB_CHECKOUT points at a local LLMDB checkout
+#                        resolves checkout-only dependencies in _build/llmdb-checkout.lock
 # Exit status: 0 when ready, otherwise the first failing step's exit code.
 
 source "$(dirname "$0")/lib/common.sh"
@@ -26,7 +27,17 @@ mix_env
 run_step preflight check .agents/preflight --system
 run_step hex check mix local.hex --if-missing --force
 run_step rebar check mix local.rebar --if-missing --force
-run_step deps check mix deps.get --check-locked
+if [ "$local_integration" = 1 ] && { [ ! -f "$STAMP" ] || ! diff -q <(current_inputs) "$STAMP" >/dev/null; }; then
+  # Start with the release pins and let Mix resolve any extra checkout dependencies.
+  run_step build_dir check mkdir -p _build
+  run_step seed_lock check cp mix.lock _build/llmdb-checkout.lock
+  run_step deps check mix deps.get
+else
+  run_step deps check mix deps.get --check-locked
+fi
+if [ "$local_integration" = 1 ]; then
+  echo "data.llmdb_checkout_lock=$(checkout_lock_digest)" >>"$RUN_DIR/meta.env"
+fi
 run_step compile check mix compile
 run_step assets check mix assets.setup
 run_step catalog check mix run .agents/lib/catalog.exs "$REL_RUN_DIR/catalog.json"

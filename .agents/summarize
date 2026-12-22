@@ -19,4 +19,5 @@ done
 [ -n "$run_dir" ] || die "missing <run-dir> (see --help)"
 
 CURRENT_SHA=$(git_sha) CURRENT_LOCK_DIGEST=$(lock_digest) CURRENT_WORKTREE_DIGEST=$(worktree_digest) \
+  CURRENT_CHECKOUT_LOCK=$(checkout_lock_digest) CURRENT_SOURCE=$(data_source) CURRENT_CHECKOUT_REVISION=$(checkout_revision) CURRENT_CHECKOUT_DIGEST=$(checkout_digest) \
   exec node "$AGENTS_DIR/lib/summary.mjs" show "$run_dir" $json
