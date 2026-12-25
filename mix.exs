@@ -94,7 +94,7 @@ defmodule PetalBoilerplate.MixProject do
       # Dev & test
       {:phoenix_live_reload, "~> 1.6", only: [:dev, :test]},
       {:floki, "~> 0.35", only: [:dev, :test]},
-      {:jsv, "~> 0.28.3", only: :test},
+      {:jsv, "~> 0.29.0", only: :test},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:rename_project, "~> 0.1.0", only: :dev}
     ]
