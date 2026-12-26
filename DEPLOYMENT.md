@@ -51,7 +51,7 @@ snapshot=$(jq -er '.data.catalog.snapshot_id' "$run/review.json")
 ```
 
 Require both [Phoenix lanes](.github/workflows/ci.yml) to pass on the
-candidate, Elixir 1.18 with OTP 27 and Elixir 1.20.4 with OTP 29.1.2.
+candidate, Elixir 1.18 with OTP 27 and Elixir 1.20.5 with OTP 29.2.1.
 Keep the commit, tree, run links, lock digest, Hex version and checksum,
 CDB digest and snapshot ID. The site verifies the catalog in the locked
 Hex package at startup. A local `LLMDB_CHECKOUT` is integration evidence only.

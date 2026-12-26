@@ -15,8 +15,8 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      ELIXIR_VERSION: "1.20.4"
-      OTP_VERSION: "29.1.2"
+      ELIXIR_VERSION: "1.20.5"
+      OTP_VERSION: "29.2.1"
       VIX_COMPILATION_MODE: PLATFORM_PROVIDED_LIBVIPS
 
     steps:

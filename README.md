@@ -104,7 +104,7 @@ end)
 
 ### Prerequisites
 
-- Elixir 1.18 on OTP 27 or Elixir 1.20.4 on OTP 29.1.2
+- Elixir 1.18 on OTP 27 or Elixir 1.20.5 on OTP 29.2.1
 - Node.js 20.11 or later, pkg-config and libvips
 
 Use the [agent scripts](AGENTS.md#agent-scripts) for locked setup, offline checks and
