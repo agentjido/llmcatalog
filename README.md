@@ -133,8 +133,9 @@ iex -S mix phx.server
 
 ## Deployment
 
-Every push to `main` starts a production deployment to `llmdb-prod`. Read the
-[deployment and recovery plan](DEPLOYMENT.md) before you merge. See the
+A merge to `main` does not deploy. Production deploys to `llmdb-prod` only when
+the `Deploy Fly PROD` workflow is dispatched manually. Read the
+[deployment and recovery plan](DEPLOYMENT.md) before you dispatch it. See the
 [domain runbook](llmcatalog_runbook.md) for redirects and the legacy MCP endpoint.
 
 ### Environment Variables
