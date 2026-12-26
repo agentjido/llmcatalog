@@ -20,7 +20,7 @@
 ### Agent scripts
 
 Run these from the repository root. They need Elixir/OTP (a CI lane: 1.18/OTP 27 or
-1.20.4/OTP 29.1.2), Node, pkg-config and libvips. They use `MIX_ENV=test` and the CI
+1.20.5/OTP 29.2.1), Node, pkg-config and libvips. They use `MIX_ENV=test` and the CI
 libvips mode, never call Fly, secrets or the public site, and keep tracked files intact.
 
 - `.agents/setup` fetches locked deps (`mix deps.get --check-locked`), compiles, installs

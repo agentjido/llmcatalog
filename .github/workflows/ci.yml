@@ -29,8 +29,8 @@ jobs:
         include:
           - elixir: "1.18"
             otp: "27"
-          - elixir: "1.20.4"
-            otp: "29.1.2"
+          - elixir: "1.20.5"
+            otp: "29.2.1"
 
     steps:
       - name: Checkout code
