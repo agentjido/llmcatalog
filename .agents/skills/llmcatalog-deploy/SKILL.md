@@ -14,8 +14,10 @@ release?" belongs to [llmcatalog-data-update](../llmcatalog-data-update/SKILL.md
 
 ## Facts this decision depends on
 
-- A push to `main` runs [Deploy Fly PROD](../../../.github/workflows/fly-prod.yml)
-  (rolling, `build/llmdb-prod.toml`). **A merge to main is a production deployment.**
+- [Deploy Fly PROD](../../../.github/workflows/fly-prod.yml) runs only on manual
+  dispatch (rolling, `build/llmdb-prod.toml`). **A merge to main does not deploy. The
+  dispatch is the production deployment.** It deploys the head of the dispatched ref
+  when the run starts and does not check CI.
 - [Deploy Fly STAGE](../../../.github/workflows/fly-stage.yml) runs only on manual
   dispatch (blue-green, `build/llmdb-stage.toml`).
 - Each workflow builds its own image remotely from the [Dockerfile](../../../Dockerfile).
