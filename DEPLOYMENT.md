@@ -7,11 +7,13 @@ This plan does not grant permission to change Fly, GitHub, secrets or DNS.
 | Target | App and host | Config | Trigger and strategy |
 | --- | --- | --- | --- |
 | Stage | `llmdb-stage` at `stage.llmcatalog.dev` | [Stage TOML](build/llmdb-stage.toml) | [Manual dispatch](.github/workflows/fly-stage.yml), blue-green |
-| Production | `llmdb-prod` at `llmcatalog.dev` | [Production TOML](build/llmdb-prod.toml) | [Every push to main or manual dispatch](.github/workflows/fly-prod.yml), rolling |
+| Production | `llmdb-prod` at `llmcatalog.dev` | [Production TOML](build/llmdb-prod.toml) | [Manual dispatch](.github/workflows/fly-prod.yml), rolling |
 
-**A merge to main deploys production.** This includes changes to scripts and
-documentation. CI and the Fly build run separately. The deployment workflow
-does not wait for the push CI result. Check the PR before merging.
+**A merge to main does not deploy.** Production runs only when someone
+dispatches the production workflow, and each dispatch needs production
+approval for one exact commit. CI and the Fly build run separately. The
+workflow does not check CI and does not pin a commit. It deploys the head
+of the dispatched ref when the run starts, so check both before dispatching.
 
 ## 1. Identify the candidate
 
@@ -241,27 +243,42 @@ Stop on a failed probe, unknown revision, changed inputs, stale checks,
 wrong target or a deployment already in progress. Record the failed step
 and ask Mike to decide. A changed SHA between stage and promotion needs
 a new decision. Restage changed content. For a squash merge, compare the
-tree and require approval for the new commit identity. Because production
-starts on push, resolve expected SHA changes **before** merging. If a change
-is unexpected after push, check which image actually reached traffic.
+tree and require approval for the new commit identity. Production starts
+only on dispatch, so resolve expected SHA changes **before** dispatching.
+If `main` moves after the dispatch, check which image actually reached traffic.
 
-**Remote change, production approval required.** With repository merge rights,
-merge only the reviewed head. Include the PR number in the record.
+**Remote change, merge rights required.** Merging does not deploy. Merge only
+the reviewed head. Include the PR number in the record. Then require push CI
+to pass on the merge SHA and confirm that no production run started for it.
 
 ```bash
 gh pr checks "$pr" -R "$repo"
 gh pr merge "$pr" -R "$repo" --squash --match-head-commit "$candidate"
-```
-
-The following checks are read-only on GitHub and Fly. Use the actual merge SHA.
-Check both runs through completion and match the Fly image tag and digest
-to the production build log. Do not dispatch again after a push.
-
-```bash
 shipped=$(gh pr view "$pr" -R "$repo" --json mergeCommit --jq .mergeCommit.oid)
 git fetch origin main
 git diff --exit-code "$candidate" "$shipped"
 gh run list -R "$repo" --commit "$shipped" --branch main
+```
+
+**Remote change, production approval required.** An operator with Actions write
+access can dispatch once for the approved merge SHA. Dispatch only while `main`
+still names that SHA and no production run is queued or running.
+
+```bash
+gh run list -R "$repo" --workflow fly-prod.yml --limit 5
+test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$shipped"
+gh workflow run fly-prod.yml -R "$repo" --ref main
+gh run list -R "$repo" --workflow fly-prod.yml --commit "$shipped" --limit 3
+```
+
+The following checks are read-only on GitHub and Fly. Use the new run ID.
+Check the run through completion. Match its head SHA to the approved merge SHA
+and the Fly image tag and digest to the production build log.
+
+```bash
+read -r -p 'Workflow run ID? ' id
+gh run watch "$id" -R "$repo" --exit-status
+gh run view "$id" -R "$repo" --json headSha,conclusion,url
 inspect_app llmdb-prod
 ```
 
@@ -278,9 +295,7 @@ the reviewed SHA is unchanged, no deploy is pending and no release started.
 Only with renewed approval, retry the failed build once with
 `gh run rerun RUN_ID -R "$repo" --failed` **(remote change)**. Stop on
 a second failure, a changed SHA, invalid checksum or authentication error.
-Manual `fly-prod.yml` dispatch is a separate production decision. Use
-`gh workflow run fly-prod.yml -R "$repo" --ref main` **(remote change)**
-only if there is no push deployment and `main` still matches the approved SHA.
+A new dispatch is a new production decision.
 
 For separate workflow review, add a required production environment
 approval after CI. Promote the exact tested image by digest after verifying
