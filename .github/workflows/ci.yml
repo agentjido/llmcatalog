@@ -36,6 +36,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Test production gate without deployment
+        run: node --test .github/scripts/promotion.test.mjs
+
       - name: Set up Elixir
         uses: erlef/setup-beam@v1
         with:

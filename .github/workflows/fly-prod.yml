@@ -1,6 +1,12 @@
 name: Deploy Fly PROD
+run-name: Promote ${{ github.sha }} to production
 on:
   workflow_dispatch:
+    inputs:
+      sha:
+        description: Approved full main commit SHA
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -15,11 +21,23 @@ jobs:
     name: Deploy
     runs-on: ubuntu-latest
     steps:
-      # This step checks out a copy of your repository.
+      - name: Require an approved main revision
+        env:
+          CANDIDATE: ${{ inputs.sha }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$CANDIDATE" = "$GITHUB_SHA"
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify main CI and previous promotions
+        env:
+          CANDIDATE: ${{ inputs.sha }}
+        run: node .github/scripts/promotion.mjs
 
-      # This step runs `flyctl deploy`.
-      - uses: superfly/flyctl-actions@master
+      - name: Deploy to Fly
+        uses: superfly/flyctl-actions@master
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         with:
