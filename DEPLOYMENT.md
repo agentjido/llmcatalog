@@ -11,9 +11,11 @@ This plan does not grant permission to change Fly, GitHub, secrets or DNS.
 
 **A merge to main does not deploy.** Production runs only when someone
 dispatches the production workflow, and each dispatch needs production
-approval for one exact commit. CI and the Fly build run separately. The
-workflow does not check CI and does not pin a commit. It deploys the head
-of the dispatched ref when the run starts, so check both before dispatching.
+approval for one exact commit. The workflow checks out the dispatch SHA and checks it
+against the approved SHA and the current main tip. It requires a successful
+main push CI run and both Phoenix jobs for that SHA. A missing check, a
+skipped lane or an unavailable public GitHub API stops promotion before Fly.
+The check uses the public API to keep the existing read-only permissions.
 
 ## 1. Identify the candidate
 
@@ -267,8 +269,9 @@ still names that SHA and no production run is queued or running.
 ```bash
 gh run list -R "$repo" --workflow fly-prod.yml --limit 5
 test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$shipped"
-gh workflow run fly-prod.yml -R "$repo" --ref main
-gh run list -R "$repo" --workflow fly-prod.yml --commit "$shipped" --limit 3
+gh workflow run fly-prod.yml -R "$repo" --ref main -f sha="$shipped"
+gh run list -R "$repo" --workflow fly-prod.yml --commit "$shipped" --limit 3 \
+  --json databaseId,displayTitle,headSha,status,conclusion,url
 ```
 
 The following checks are read-only on GitHub and Fly. Use the new run ID.
@@ -290,18 +293,16 @@ unhealthy Machines, repeat 5xx responses or wrong data. Record timestamps,
 the actual release and the decision. A failed pre-release build needs no
 rollback if the verified old image still serves traffic.
 
-For one isolated dependency timeout, confirm the Git host has recovered,
-the reviewed SHA is unchanged, no deploy is pending and no release started.
-Only with renewed approval, retry the failed build once with
-`gh run rerun RUN_ID -R "$repo" --failed` **(remote change)**. Stop on
-a second failure, a changed SHA, invalid checksum or authentication error.
-A new dispatch is a new production decision.
+Do not rerun a production job. The workflow rejects reruns and duplicate
+promotions of a successful SHA. If a previous run reached the Fly step
+and failed or stopped, check the live machines and release history first.
+Use section 6 for recovery. A new release needs a new reviewed commit and
+approval. If a check stopped the run before Fly, resolve the cause and
+obtain fresh approval before another dispatch. Keep the GitHub run records
+for duplicate detection.
 
-For separate workflow review, add a required production environment
-approval after CI. Promote the exact tested image by digest after verifying
-that it uses target-specific runtime configuration. This would remove
-the second dependency download and make the release identity predictable.
-The current workflows do neither.
+For an offline check, run `node --test .github/scripts/promotion.test.mjs`.
+This uses simulated GitHub responses and requires no Fly credentials.
 
 ## 6. Recover
 

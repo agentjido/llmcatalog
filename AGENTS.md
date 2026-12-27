@@ -62,7 +62,10 @@ report records the local revision, worktree digest and checkout lock digest. Uns
 
 CI checks both Elixir/OTP lanes. Fly builds the release image separately.
 A merge to `main` does not deploy. Production runs only on a manual dispatch of
-`fly-prod.yml`, which needs production approval. Follow the
+`fly-prod.yml`. Obtain production approval for the full main SHA before dispatch.
+Pass that SHA as the `sha` input. Both Phoenix checks must pass on the main push.
+Do not rerun a deployment. Test the gate without Fly with
+`node --test .github/scripts/promotion.test.mjs`. Follow the
 [deployment and recovery plan](DEPLOYMENT.md) before dispatching.
 Run the script tests with `node --test .agents/test/*.test.mjs`.
 
