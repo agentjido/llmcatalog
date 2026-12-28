@@ -399,28 +399,28 @@ defmodule PetalBoilerplateWeb.MCP do
 
   defp filter_by_cost(models, max_input, max_output) do
     models
-    |> filter_by_cost_value([:cost, :input], max_input)
-    |> filter_by_cost_value([:cost, :output], max_output)
+    |> filter_by_cost_value(:input, max_input)
+    |> filter_by_cost_value(:output, max_output)
   end
 
-  defp filter_by_cost_value(models, _path, nil), do: models
+  defp filter_by_cost_value(models, _key, nil), do: models
 
-  defp filter_by_cost_value(models, path, maximum) when is_number(maximum) do
+  defp filter_by_cost_value(models, key, maximum) when is_number(maximum) do
     Enum.filter(models, fn model ->
-      case get_in(model, path) do
+      case Map.get(model.cost || %{}, key) do
         value when is_number(value) -> value <= maximum
         _value -> false
       end
     end)
   end
 
-  defp filter_by_cost_value(models, _path, _maximum), do: models
+  defp filter_by_cost_value(models, _key, _maximum), do: models
 
   defp filter_by_context(models, nil), do: models
 
   defp filter_by_context(models, minimum) when is_integer(minimum) do
     Enum.filter(models, fn model ->
-      case get_in(model, [:limits, :context]) do
+      case Map.get(model.limits || %{}, :context) do
         value when is_integer(value) -> value >= minimum
         _value -> false
       end
