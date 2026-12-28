@@ -77,6 +77,52 @@ defmodule PetalBoilerplateWeb.MCPTransportTest do
     assert count >= 0
   end
 
+  test "query_models filters by context window and token prices", %{conn: conn} do
+    gpt_4o =
+      conn
+      |> modern_request(17, "tools/call", %{
+        "name" => "get_model",
+        "arguments" => %{"spec" => "openai:gpt-4o"}
+      })
+      |> json_response(200)
+      |> get_in(["result", "structuredContent", "model"])
+
+    context = gpt_4o["limits"]["context"]
+    input = gpt_4o["cost"]["input"]
+    output = gpt_4o["cost"]["output"]
+
+    query = fn id, min_context ->
+      build_conn()
+      |> modern_request(id, "tools/call", %{
+        "name" => "query_models",
+        "arguments" => %{
+          "provider" => "openai",
+          "min_context" => min_context,
+          "max_cost_input" => input,
+          "max_cost_output" => output,
+          "limit" => 50
+        }
+      })
+      |> json_response(200)
+      |> Map.fetch!("result")
+    end
+
+    at_bounds = query.(18, context)
+    assert at_bounds["isError"] == false
+    models = at_bounds["structuredContent"]["models"]
+    assert length(models) < 50
+    assert "gpt-4o" in Enum.map(models, & &1["id"])
+
+    assert Enum.all?(models, fn model ->
+             model["limits"]["context"] >= context and model["cost"]["input"] <= input and
+               model["cost"]["output"] <= output
+           end)
+
+    above_context = query.(19, context + 1)
+    assert above_context["isError"] == false
+    refute "gpt-4o" in Enum.map(above_context["structuredContent"]["models"], & &1["id"])
+  end
+
   test "returns actionable tool errors for every invalid input shape", %{conn: conn} do
     invalid_query =
       conn
