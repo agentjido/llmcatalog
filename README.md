@@ -384,11 +384,13 @@ for redirects and the legacy MCP endpoint.
   No database is needed.
 - **Catalog data:** `mix.lock` pins the LLM DB release, currently 2026.12.3
   (`{:llm_db, "~> 2026.12.3"}`). A daily workflow checks Hex for newer releases.
-- **Security:** report vulnerabilities privately through the
-  [Jidoka HQ contact form](https://jidokahq.com/#contact), as the
-  [contact page](https://llmcatalog.dev/contact) asks, not in a public issue.
-- **Changes:** there is no changelog file; the
-  [commit history](https://github.com/agentjido/llmcatalog/commits/main)
+- **Security:** report vulnerabilities through
+  [GitHub private vulnerability reporting](https://github.com/agentjido/llmcatalog/security/advisories/new),
+  not in a public issue. The
+  [security policy](https://github.com/agentjido/llmcatalog/blob/main/SECURITY.md)
+  says what to include and what to expect.
+- **Changes:** Git history is the changelog. The
+  [commit history on `main`](https://github.com/agentjido/llmcatalog/commits/main)
   records each change.
 
 ## Community and contributing
