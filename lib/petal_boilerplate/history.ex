@@ -10,7 +10,7 @@ defmodule PetalBoilerplate.History do
   @max_limit 500
   @history_staging_suffix "-staging"
 
-  alias PetalBoilerplate.{CatalogSQLite, HistoryArtifact}
+  alias PetalBoilerplate.{CatalogSQLite, HistoryArtifact, RuntimeConfig}
 
   @doc """
   Configures a writable history directory and syncs the published bundle when needed.
@@ -64,7 +64,7 @@ defmodule PetalBoilerplate.History do
   Returns the configured local history directory.
   """
   def history_dir do
-    System.get_env("LLMDB_HISTORY_DIR") ||
+    RuntimeConfig.get(:history_dir) || System.get_env("LLMDB_HISTORY_DIR") ||
       Path.join([System.tmp_dir!(), "petal_boilerplate", "llm_db", "history"])
   end
 
@@ -264,7 +264,7 @@ defmodule PetalBoilerplate.History do
   end
 
   defp bundled_history_dir do
-    Application.get_env(:petal_boilerplate, :bundled_history_dir) ||
+    RuntimeConfig.get(:bundled_history_dir) ||
       case :code.priv_dir(:petal_boilerplate) do
         path when is_list(path) -> Path.join([List.to_string(path), "llm_db", "history"])
         _error -> nil

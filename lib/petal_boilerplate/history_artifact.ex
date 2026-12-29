@@ -3,16 +3,19 @@ defmodule PetalBoilerplate.HistoryArtifact do
 
   @api "https://api.github.com/repos/agentjido/llmdb/releases"
   @tag "history-latest"
-  @cache {__MODULE__, :history}
 
+  alias PetalBoilerplate.RuntimeConfig
+
+  # Keyed by directory, so a history activated for one directory never
+  # replaces the history of another.
   def current(dir) do
-    case :persistent_term.get(@cache, nil) do
-      {^dir, history} -> {:ok, history}
-      _ -> {:error, :history_unavailable}
+    case :persistent_term.get({__MODULE__, :history, dir}, nil) do
+      nil -> {:error, :history_unavailable}
+      history -> {:ok, history}
     end
   end
 
-  def activate(dir, history), do: :persistent_term.put(@cache, {dir, history})
+  def activate(dir, history), do: :persistent_term.put({__MODULE__, :history, dir}, history)
 
   def read(dir) do
     with {:ok, metadata} <- File.read(Path.join(dir, "meta.json")),
@@ -117,7 +120,7 @@ defmodule PetalBoilerplate.HistoryArtifact do
   defp asset_pair(_), do: nil
 
   defp fetch(url, opts) do
-    case Req.get(url, opts) do
+    case Req.get(url, Keyword.merge(opts, RuntimeConfig.get(:history_http_options, []))) do
       {:ok, %{status: 200, body: body}} -> {:ok, body}
       {:ok, %{status: 404}} -> {:error, :not_found}
       {:ok, %{status: status, body: body}} -> {:error, {:http_status, status, body}}
