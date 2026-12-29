@@ -958,8 +958,12 @@ defmodule PetalBoilerplate.Catalog do
             nil
 
           models ->
-            rebuild_lookup_indexes(models)
-            lookup_index(key, true)
+            # Only a table recreated after its owner exited is empty; a miss in a
+            # populated table is an unknown model.
+            if :ets.info(@ets_table, :size) == 0 do
+              rebuild_lookup_indexes(models)
+              lookup_index(key, true)
+            end
         end
     end
   end
