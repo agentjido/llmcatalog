@@ -1,5 +1,5 @@
 defmodule PetalBoilerplateWeb.ModelLiveSelectionTest do
-  use PetalBoilerplateWeb.ConnCase, async: false
+  use PetalBoilerplateWeb.ConnCase, async: true
 
   alias PetalBoilerplate.Catalog
   alias PetalBoilerplateWeb.PublicRoutes
@@ -11,7 +11,7 @@ defmodule PetalBoilerplateWeb.ModelLiveSelectionTest do
     assert has_element?(view, ~s(a[href="#{path}"]), "Download model JSON")
   end
 
-  test "selected models render in the comparison modal via direct lookup ids", %{conn: conn} do
+  test "model rows open the comparison and detail dialogs", %{conn: conn} do
     {:ok, view, html} = live(conn, "/")
 
     [first_model, second_model | _] =
@@ -37,14 +37,8 @@ defmodule PetalBoilerplateWeb.ModelLiveSelectionTest do
     html = render_click(view, "close_comparison", %{})
     assert element_count(html, "#models-table-body tr") == 50
     assert element_count(html, ~s([id^="mobile-model-"])) == 50
-  end
 
-  test "model details render as a labelled modal dialog", %{conn: conn} do
-    [model | _] =
-      Catalog.query_models(Catalog.default_filters(), Catalog.default_sort(), 1)
-      |> elem(0)
-
-    {:ok, view, _html} = live(conn, "/")
+    model = first_model
     assert page_title(view) =~ "LLM Catalog"
     html = render_click(view, "show_model", %{"id" => model.id})
     canonical_url = PublicRoutes.absolute(PublicRoutes.model_path(model))

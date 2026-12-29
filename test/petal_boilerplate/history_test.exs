@@ -1,7 +1,8 @@
 defmodule PetalBoilerplate.HistoryTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias PetalBoilerplate.History
+  alias PetalBoilerplate.RuntimeConfig
 
   setup do
     root =
@@ -12,8 +13,6 @@ defmodule PetalBoilerplate.HistoryTest do
 
     bundled_dir = Path.join(root, "bundled")
     history_dir = Path.join([root, "missing", "nested", "runtime"])
-    original_history_dir = System.get_env("LLMDB_HISTORY_DIR")
-    original_bundled_dir = Application.get_env(:petal_boilerplate, :bundled_history_dir)
 
     File.mkdir_p!(bundled_dir)
 
@@ -22,14 +21,10 @@ defmodule PetalBoilerplate.HistoryTest do
       Jason.encode!(%{"to_snapshot_id" => "test", "events_written" => 0})
     )
 
-    System.put_env("LLMDB_HISTORY_DIR", history_dir)
-    Application.put_env(:petal_boilerplate, :bundled_history_dir, bundled_dir)
+    RuntimeConfig.put_override(:history_dir, history_dir)
+    RuntimeConfig.put_override(:bundled_history_dir, bundled_dir)
 
-    on_exit(fn ->
-      restore_system_env("LLMDB_HISTORY_DIR", original_history_dir)
-      restore_app_env(:petal_boilerplate, :bundled_history_dir, original_bundled_dir)
-      File.rm_rf(root)
-    end)
+    on_exit(fn -> File.rm_rf(root) end)
 
     %{bundled_dir: bundled_dir, history_dir: history_dir}
   end
@@ -57,10 +52,4 @@ defmodule PetalBoilerplate.HistoryTest do
     assert %{"to_snapshot_id" => "newer"} =
              history_dir |> Path.join("meta.json") |> File.read!() |> Jason.decode!()
   end
-
-  defp restore_system_env(key, nil), do: System.delete_env(key)
-  defp restore_system_env(key, value), do: System.put_env(key, value)
-
-  defp restore_app_env(app, key, nil), do: Application.delete_env(app, key)
-  defp restore_app_env(app, key, value), do: Application.put_env(app, key, value)
 end

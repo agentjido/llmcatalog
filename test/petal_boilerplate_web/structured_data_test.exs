@@ -1,5 +1,5 @@
 defmodule PetalBoilerplateWeb.StructuredDataTest do
-  use PetalBoilerplateWeb.ConnCase, async: false
+  use PetalBoilerplateWeb.ConnCase, async: true
 
   alias PetalBoilerplate.Catalog
   alias PetalBoilerplate.Catalog.ProviderPage

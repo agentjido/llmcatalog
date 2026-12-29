@@ -101,7 +101,7 @@ defmodule PetalBoilerplateWeb.HistoryController do
   end
 
   defp history_module do
-    Application.get_env(:petal_boilerplate, :history_module, PetalBoilerplate.History)
+    PetalBoilerplate.RuntimeConfig.get(:history_module, PetalBoilerplate.History)
   end
 
   defp read_history(query, query_with_meta, args) do

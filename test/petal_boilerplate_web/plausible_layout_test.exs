@@ -1,15 +1,10 @@
 defmodule PetalBoilerplateWeb.PlausibleLayoutTest do
-  use PetalBoilerplateWeb.ConnCase, async: false
+  use PetalBoilerplateWeb.ConnCase, async: true
+
+  alias PetalBoilerplate.RuntimeConfig
 
   setup do
-    original_value = Application.get_env(:petal_boilerplate, :enable_analytics)
-    Application.put_env(:petal_boilerplate, :enable_analytics, true)
-
-    on_exit(fn ->
-      Application.put_env(:petal_boilerplate, :enable_analytics, original_value)
-    end)
-
-    :ok
+    RuntimeConfig.put_override(:enable_analytics, true)
   end
 
   test "loads Plausible through first-party paths", %{conn: conn} do

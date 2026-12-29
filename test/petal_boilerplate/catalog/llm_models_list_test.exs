@@ -1,5 +1,5 @@
 defmodule PetalBoilerplate.Catalog.LLMModelsListTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias PetalBoilerplate.Catalog
   alias PetalBoilerplate.Catalog.LLMModelsList

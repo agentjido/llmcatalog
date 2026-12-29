@@ -1,32 +1,19 @@
 defmodule PetalBoilerplate.HistorySmokeTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
   alias PetalBoilerplate.History
+  alias PetalBoilerplate.RuntimeConfig
 
   @moduletag :tmp_dir
 
   setup %{tmp_dir: tmp_dir} do
-    history_dir = Path.join(tmp_dir, "runtime")
-    previous_dir = System.get_env("LLMDB_HISTORY_DIR")
-    previous_bundle = Application.fetch_env(:petal_boilerplate, :bundled_history_dir)
-    previous_req = Req.default_options()
-
-    System.put_env("LLMDB_HISTORY_DIR", history_dir)
-    Application.put_env(:petal_boilerplate, :bundled_history_dir, Path.join(tmp_dir, "absent"))
-
-    on_exit(fn ->
-      if previous_dir,
-        do: System.put_env("LLMDB_HISTORY_DIR", previous_dir),
-        else: System.delete_env("LLMDB_HISTORY_DIR")
-
-      restore_env(:petal_boilerplate, :bundled_history_dir, previous_bundle)
-      Req.default_options(previous_req)
-    end)
-
+    # Unique per run: the in-memory history cache outlives the files in tmp_dir.
+    history_dir = Path.join(tmp_dir, "runtime-#{System.unique_integer([:positive])}")
+    RuntimeConfig.put_override(:history_dir, history_dir)
+    RuntimeConfig.put_override(:bundled_history_dir, Path.join(tmp_dir, "absent"))
     %{history_dir: history_dir}
   end
 
-  defp restore_env(app, key, {:ok, value}), do: Application.put_env(app, key, value)
-  defp restore_env(app, key, :error), do: Application.delete_env(app, key)
+  defp stub_http(plug), do: RuntimeConfig.put_override(:history_http_options, plug: plug)
 
   defp rate_limited(conn) do
     conn
@@ -34,8 +21,9 @@ defmodule PetalBoilerplate.HistorySmokeTest do
     |> Req.Test.json(%{"message" => "API rate limit exceeded"})
   end
 
+  @tag :capture_log
   test "missing history remains an error when GitHub is rate limited" do
-    Req.default_options(plug: &rate_limited/1)
+    stub_http(&rate_limited/1)
 
     assert {:error, {:http_status, 403, _}} =
              History.configure_runtime_bundle()
@@ -44,7 +32,7 @@ defmodule PetalBoilerplate.HistorySmokeTest do
   end
 
   test "runtime history artifacts install from a verified archive" do
-    Req.default_options(plug: &history_response/1)
+    stub_http(&history_response/1)
     assert :ok = History.configure_runtime_bundle()
 
     meta_path = Path.join(History.history_dir(), "meta.json")
@@ -69,8 +57,8 @@ defmodule PetalBoilerplate.HistorySmokeTest do
     File.mkdir_p!(Path.join(bundled, "events"))
     File.write!(Path.join(bundled, "meta.json"), Jason.encode!(history_meta()))
     File.write!(Path.join(bundled, "events/2026.ndjson"), history_events())
-    Application.put_env(:petal_boilerplate, :bundled_history_dir, bundled)
-    Req.default_options(plug: &history_response/1)
+    RuntimeConfig.put_override(:bundled_history_dir, bundled)
+    stub_http(&history_response/1)
 
     assert ^dir = History.configure_runtime_directory()
     assert {:ok, [event]} = History.recent(1)
@@ -82,34 +70,32 @@ defmodule PetalBoilerplate.HistorySmokeTest do
     assert {:ok, [^event]} = History.timeline(:openai, "new-model", 1)
   end
 
+  @tag :capture_log
   test "invalid metadata cannot install a history archive" do
-    Req.default_options(
-      plug: fn
-        %{host: "history.test", request_path: "/meta"} = conn ->
-          Plug.Conn.send_resp(conn, 200, "invalid JSON")
+    stub_http(fn
+      %{host: "history.test", request_path: "/meta"} = conn ->
+        Plug.Conn.send_resp(conn, 200, "invalid JSON")
 
-        conn ->
-          history_response(conn)
-      end
-    )
+      conn ->
+        history_response(conn)
+    end)
 
     assert {:error, :invalid_history_release} = History.configure_runtime_bundle()
     refute History.available?()
   end
 
+  @tag :capture_log
   test "a mismatched archive leaves the verified checkpoint available" do
-    Req.default_options(plug: &history_response/1)
+    stub_http(&history_response/1)
     assert :ok = History.configure_runtime_bundle()
 
-    Req.default_options(
-      plug: fn
-        %{host: "history.test", request_path: "/meta"} = conn ->
-          Req.Test.json(conn, Map.put(history_meta(), "to_snapshot_id", "different-snapshot"))
+    stub_http(fn
+      %{host: "history.test", request_path: "/meta"} = conn ->
+        Req.Test.json(conn, Map.put(history_meta(), "to_snapshot_id", "different-snapshot"))
 
-        conn ->
-          history_response(conn)
-      end
-    )
+      conn ->
+        history_response(conn)
+    end)
 
     assert {:error, :history_release_mismatch} = History.configure_runtime_bundle()
     assert {:ok, %{"to_snapshot_id" => "current-test-snapshot"}} = History.meta()

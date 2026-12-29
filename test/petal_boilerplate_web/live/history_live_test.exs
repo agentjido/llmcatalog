@@ -1,5 +1,7 @@
 defmodule PetalBoilerplateWeb.HistoryLiveTest do
-  use PetalBoilerplateWeb.ConnCase, async: false
+  use PetalBoilerplateWeb.ConnCase, async: true
+
+  alias PetalBoilerplate.RuntimeConfig
 
   defmodule HistoryFeedStub do
     def available?, do: true
@@ -19,7 +21,7 @@ defmodule PetalBoilerplateWeb.HistoryLiveTest do
     def timeline(_provider, _model_id, _limit), do: {:ok, []}
 
     def recent(_limit) do
-      {:ok, Application.get_env(:petal_boilerplate, :history_live_recent_events, [])}
+      {:ok, RuntimeConfig.get(:history_live_recent_events, [])}
     end
   end
 
@@ -30,22 +32,10 @@ defmodule PetalBoilerplateWeb.HistoryLiveTest do
     def recent(_limit), do: {:error, :history_unavailable}
   end
 
-  setup do
-    original_history_module = Application.get_env(:petal_boilerplate, :history_module)
-    original_recent_events = Application.get_env(:petal_boilerplate, :history_live_recent_events)
-
-    on_exit(fn ->
-      restore_env(:history_module, original_history_module)
-      restore_env(:history_live_recent_events, original_recent_events)
-    end)
-
-    :ok
-  end
-
   test "history page renders reverse-chronological changes and filters by days and type", %{
     conn: conn
   } do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryFeedStub)
+    RuntimeConfig.put_override(:history_module, HistoryFeedStub)
 
     now = DateTime.utc_now()
 
@@ -57,7 +47,7 @@ defmodule PetalBoilerplateWeb.HistoryLiveTest do
     introduced_event =
       history_event("openai:gpt-5.4-pro", DateTime.add(now, -1 * 86_400, :second), "introduced")
 
-    Application.put_env(:petal_boilerplate, :history_live_recent_events, [
+    RuntimeConfig.put_override(:history_live_recent_events, [
       older_event,
       newer_event,
       introduced_event
@@ -91,7 +81,7 @@ defmodule PetalBoilerplateWeb.HistoryLiveTest do
   end
 
   test "history page shows unavailable state", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryUnavailableStub)
+    RuntimeConfig.put_override(:history_module, HistoryUnavailableStub)
 
     {:ok, _view, html} = live(conn, "/history")
 
@@ -99,7 +89,7 @@ defmodule PetalBoilerplateWeb.HistoryLiveTest do
   end
 
   test "history header search navigates to the catalog", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryUnavailableStub)
+    RuntimeConfig.put_override(:history_module, HistoryUnavailableStub)
 
     {:ok, view, _html} = live(conn, "/history")
 
@@ -108,7 +98,7 @@ defmodule PetalBoilerplateWeb.HistoryLiveTest do
   end
 
   test "history page paginates the rendered event list", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryFeedStub)
+    RuntimeConfig.put_override(:history_module, HistoryFeedStub)
 
     events =
       for index <- 1..120 do
@@ -118,7 +108,7 @@ defmodule PetalBoilerplateWeb.HistoryLiveTest do
         )
       end
 
-    Application.put_env(:petal_boilerplate, :history_live_recent_events, events)
+    RuntimeConfig.put_override(:history_live_recent_events, events)
 
     {:ok, _view, first_page} = live(conn, "/history")
     assert first_page =~ "Showing 1–50 of 120 events"
@@ -166,7 +156,4 @@ defmodule PetalBoilerplateWeb.HistoryLiveTest do
     |> Floki.find("article")
     |> length()
   end
-
-  defp restore_env(key, nil), do: Application.delete_env(:petal_boilerplate, key)
-  defp restore_env(key, value), do: Application.put_env(:petal_boilerplate, key, value)
 end

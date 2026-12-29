@@ -1,11 +1,11 @@
 defmodule PetalBoilerplateWeb.OgMetaTest do
-  use PetalBoilerplateWeb.ConnCase
+  use PetalBoilerplateWeb.ConnCase, async: true
 
   alias PetalBoilerplate.Catalog
   alias PetalBoilerplateWeb.PublicRoutes
 
   describe "OpenGraph meta tags" do
-    test "home page has correct OG tags", %{conn: conn} do
+    test "home page has correct OG and Twitter card tags", %{conn: conn} do
       conn = get(conn, ~p"/")
       html = html_response(conn, 200)
       model_count = Catalog.format_number(Catalog.total_model_count())
@@ -39,6 +39,14 @@ defmodule PetalBoilerplateWeb.OgMetaTest do
       assert html =~ PublicRoutes.absolute("/openapi.json")
       refute html =~ "fonts.googleapis.com"
       refute html =~ "fonts.gstatic.com"
+      assert html =~ "<main>"
+
+      assert html =~ ~s(name="twitter:card" content="summary_large_image")
+      assert html =~ ~s(name="twitter:title")
+      assert html =~ ~s(name="twitter:description")
+      assert html =~ ~s(name="twitter:image")
+      assert length(Regex.scan(~r/<link rel="canonical"/, html)) == 1
+      assert length(Regex.scan(~r/<meta name="twitter:card"/, html)) == 1
     end
 
     test "about page has correct OG tags", %{conn: conn} do
@@ -83,16 +91,6 @@ defmodule PetalBoilerplateWeb.OgMetaTest do
       assert get_resp_header(conn, "x-robots-tag") == ["noindex, nofollow"]
     end
 
-    test "Twitter card tags are present", %{conn: conn} do
-      conn = get(conn, ~p"/")
-      html = html_response(conn, 200)
-
-      assert html =~ ~s(name="twitter:card" content="summary_large_image")
-      assert html =~ ~s(name="twitter:title")
-      assert html =~ ~s(name="twitter:description")
-      assert html =~ ~s(name="twitter:image")
-    end
-
     test "query variants use a base canonical and noindex follow", %{conn: conn} do
       endpoint_url = PetalBoilerplateWeb.Endpoint.url()
 
@@ -110,16 +108,6 @@ defmodule PetalBoilerplateWeb.OgMetaTest do
       assert home_html =~ ~s(name="robots" content="noindex, follow")
       assert history_html =~ ~s(rel="canonical" href="#{endpoint_url}/history")
       assert history_html =~ ~s(name="robots" content="noindex, follow")
-    end
-
-    test "pages emit one canonical and one Twitter card", %{conn: conn} do
-      html =
-        conn
-        |> get("/")
-        |> html_response(200)
-
-      assert length(Regex.scan(~r/<link rel="canonical"/, html)) == 1
-      assert length(Regex.scan(~r/<meta name="twitter:card"/, html)) == 1
     end
   end
 

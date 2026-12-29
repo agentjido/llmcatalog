@@ -1,5 +1,7 @@
 defmodule PetalBoilerplateWeb.ModelLiveHistoryTest do
-  use PetalBoilerplateWeb.ConnCase, async: false
+  use PetalBoilerplateWeb.ConnCase, async: true
+
+  alias PetalBoilerplate.RuntimeConfig
 
   alias PetalBoilerplate.Catalog
 
@@ -45,22 +47,8 @@ defmodule PetalBoilerplateWeb.ModelLiveHistoryTest do
     def recent(_limit), do: {:error, :history_unavailable}
   end
 
-  setup do
-    original_history_module = Application.get_env(:petal_boilerplate, :history_module)
-
-    on_exit(fn ->
-      if original_history_module do
-        Application.put_env(:petal_boilerplate, :history_module, original_history_module)
-      else
-        Application.delete_env(:petal_boilerplate, :history_module)
-      end
-    end)
-
-    :ok
-  end
-
   test "model detail renders timeline and raw API link", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryTimelineStub)
+    RuntimeConfig.put_override(:history_module, HistoryTimelineStub)
 
     model = Catalog.list_all_models() |> List.first()
     show_path = model_show_path(model)
@@ -75,7 +63,7 @@ defmodule PetalBoilerplateWeb.ModelLiveHistoryTest do
   end
 
   test "model detail renders graceful fallback when history is unavailable", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryUnavailableStub)
+    RuntimeConfig.put_override(:history_module, HistoryUnavailableStub)
 
     model = Catalog.list_all_models() |> List.first()
     show_path = model_show_path(model)

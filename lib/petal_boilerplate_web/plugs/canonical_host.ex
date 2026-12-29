@@ -20,12 +20,12 @@ defmodule PetalBoilerplateWeb.Plugs.CanonicalHost do
   def call(conn, opts) do
     canonical_host =
       Keyword.get_lazy(opts, :canonical_host, fn ->
-        Application.get_env(:petal_boilerplate, :canonical_host)
+        PetalBoilerplate.RuntimeConfig.get(:canonical_host)
       end)
 
     legacy_hosts =
       Keyword.get_lazy(opts, :legacy_hosts, fn ->
-        Application.get_env(:petal_boilerplate, :legacy_hosts, [])
+        PetalBoilerplate.RuntimeConfig.get(:legacy_hosts, [])
       end)
       |> List.wrap()
 

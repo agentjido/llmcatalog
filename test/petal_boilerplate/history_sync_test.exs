@@ -1,5 +1,5 @@
 defmodule PetalBoilerplate.HistorySyncTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias PetalBoilerplate.HistorySync
 
@@ -9,7 +9,8 @@ defmodule PetalBoilerplate.HistorySyncTest do
       :ok
     end
 
-    defp test_pid, do: Application.fetch_env!(:petal_boilerplate, :history_sync_test_pid)
+    # HistorySync runs the stub in a task started by the test process.
+    defp test_pid, do: hd(Process.get(:"$callers"))
   end
 
   defmodule HistoryFailureStub do
@@ -18,7 +19,7 @@ defmodule PetalBoilerplate.HistorySyncTest do
       {:error, :offline}
     end
 
-    defp test_pid, do: Application.fetch_env!(:petal_boilerplate, :history_sync_test_pid)
+    defp test_pid, do: hd(Process.get(:"$callers"))
   end
 
   defmodule HistoryRetryStub do
@@ -30,7 +31,7 @@ defmodule PetalBoilerplate.HistorySyncTest do
       if attempt == 1, do: {:error, :offline}, else: :ok
     end
 
-    defp test_pid, do: Application.fetch_env!(:petal_boilerplate, :history_sync_test_pid)
+    defp test_pid, do: hd(Process.get(:"$callers"))
   end
 
   defmodule CatalogStub do
@@ -39,14 +40,7 @@ defmodule PetalBoilerplate.HistorySyncTest do
       :ok
     end
 
-    defp test_pid, do: Application.fetch_env!(:petal_boilerplate, :history_sync_test_pid)
-  end
-
-  setup do
-    original_pid = Application.get_env(:petal_boilerplate, :history_sync_test_pid)
-    Application.put_env(:petal_boilerplate, :history_sync_test_pid, self())
-
-    on_exit(fn -> restore_env(:history_sync_test_pid, original_pid) end)
+    defp test_pid, do: hd(Process.get(:"$callers"))
   end
 
   test "refreshes the catalog after a successful history sync" do
@@ -66,9 +60,10 @@ defmodule PetalBoilerplate.HistorySyncTest do
         max_attempts: 1
       )
 
+    ref = Process.monitor(pid)
     assert_receive :history_sync_failed
-    refute_receive :catalog_refreshed, 50
-    assert is_pid(pid)
+    assert_receive {:DOWN, ^ref, :process, ^pid, _reason}
+    refute_received :catalog_refreshed
   end
 
   test "retries a transient history sync failure and refreshes after recovery" do
@@ -86,7 +81,4 @@ defmodule PetalBoilerplate.HistorySyncTest do
     assert_receive :catalog_refreshed
     assert is_pid(pid)
   end
-
-  defp restore_env(key, nil), do: Application.delete_env(:petal_boilerplate, key)
-  defp restore_env(key, value), do: Application.put_env(:petal_boilerplate, key, value)
 end

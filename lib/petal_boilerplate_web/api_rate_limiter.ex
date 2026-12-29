@@ -18,15 +18,14 @@ defmodule PetalBoilerplateWeb.APIRateLimiter do
 
   @spec check(term()) :: result()
   def check(client_key) do
-    GenServer.call(__MODULE__, {:check, client_key})
+    GenServer.call(__MODULE__, {:check, client_key, policy()})
   end
 
   @impl true
   def init(_opts), do: {:ok, %{window: nil, clients: %{}}}
 
   @impl true
-  def handle_call({:check, client_key}, _from, state) do
-    {limit, window_seconds} = policy()
+  def handle_call({:check, client_key, {limit, window_seconds}}, _from, state) do
     now = System.system_time(:second)
     window = div(now, window_seconds)
     reset_seconds = window_seconds - rem(now, window_seconds)
@@ -43,7 +42,7 @@ defmodule PetalBoilerplateWeb.APIRateLimiter do
 
   @spec policy() :: {pos_integer(), pos_integer()}
   def policy do
-    config = Application.get_env(:petal_boilerplate, :api_rate_limit, [])
+    config = PetalBoilerplate.RuntimeConfig.get(:api_rate_limit, [])
     {Keyword.get(config, :limit, 120), Keyword.get(config, :window_seconds, 60)}
   end
 end

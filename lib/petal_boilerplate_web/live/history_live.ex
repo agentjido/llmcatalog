@@ -559,7 +559,7 @@ defmodule PetalBoilerplateWeb.HistoryLive do
   defp short_sha(sha) when is_binary(sha), do: String.slice(sha, 0, 7)
 
   defp history_module do
-    Application.get_env(:petal_boilerplate, :history_module, PetalBoilerplate.History)
+    PetalBoilerplate.RuntimeConfig.get(:history_module, PetalBoilerplate.History)
   end
 
   defp history_path(changed_within_days, event_type, page) do

@@ -1,5 +1,5 @@
 defmodule PetalBoilerplate.Catalog.LandingPagesTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias PetalBoilerplate.Catalog.LandingPages
 

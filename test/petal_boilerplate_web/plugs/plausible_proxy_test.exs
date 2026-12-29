@@ -1,6 +1,7 @@
 defmodule PetalBoilerplateWeb.Plugs.PlausibleProxyTest do
   use ExUnit.Case, async: true
 
+  import ExUnit.CaptureLog
   import Plug.Conn
   import Plug.Test
 
@@ -150,11 +151,14 @@ defmodule PetalBoilerplateWeb.Plugs.PlausibleProxyTest do
   test "returns a gateway error without exposing the upstream failure" do
     fake_response({:error, :timeout})
 
-    conn =
-      :get
-      |> conn("/_q/s.js")
-      |> PlausibleProxy.call(@settings)
+    {conn, log} =
+      with_log(fn ->
+        :get
+        |> conn("/_q/s.js")
+        |> PlausibleProxy.call(@settings)
+      end)
 
+    assert log =~ "Plausible script proxy failed: :timeout"
     assert conn.halted
     assert conn.status == 502
     assert conn.resp_body == "Tracker unavailable"

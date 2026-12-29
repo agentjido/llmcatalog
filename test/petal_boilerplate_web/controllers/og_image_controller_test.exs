@@ -1,18 +1,7 @@
 defmodule PetalBoilerplateWeb.OGImageControllerTest do
-  use PetalBoilerplateWeb.ConnCase, async: false
+  use PetalBoilerplateWeb.ConnCase, async: true
 
   alias PetalBoilerplate.Catalog
-  alias PetalBoilerplate.OGImage
-
-  setup do
-    OGImage.clear_cache()
-
-    on_exit(fn ->
-      OGImage.clear_cache()
-    end)
-
-    :ok
-  end
 
   test "GET /og/home.png returns image headers for crawler hygiene", %{conn: conn} do
     conn = get(conn, "/og/home.png")

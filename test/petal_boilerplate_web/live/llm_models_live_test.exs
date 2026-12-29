@@ -1,5 +1,5 @@
 defmodule PetalBoilerplateWeb.LLMModelsLiveTest do
-  use PetalBoilerplateWeb.ConnCase, async: false
+  use PetalBoilerplateWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
