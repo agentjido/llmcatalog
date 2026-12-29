@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # This step checks out a copy of your repository.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # This step runs `flyctl deploy`.
       - uses: superfly/flyctl-actions@master
         env:
