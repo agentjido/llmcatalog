@@ -13,3 +13,11 @@ updates:
       prefix: "mix"
       prefix-development: "mix dev"
       include: "scope"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        update-types: ["minor", "patch"]
