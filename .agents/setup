@@ -38,6 +38,9 @@ fi
 if [ "$local_integration" = 1 ]; then
   echo "data.llmdb_checkout_lock=$(checkout_lock_digest)" >>"$RUN_DIR/meta.env"
 fi
+# A cold compile is most of setup's time. Mix compiles dependencies one at a time unless
+# Elixir 1.19+ splits them across OS processes; older Elixir ignores the variable.
+export MIX_OS_DEPS_COMPILE_PARTITION_COUNT=${MIX_OS_DEPS_COMPILE_PARTITION_COUNT:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
 run_step compile check mix compile
 run_step assets check mix assets.setup
 run_step catalog check mix run .agents/lib/catalog.exs "$REL_RUN_DIR/catalog.json"
