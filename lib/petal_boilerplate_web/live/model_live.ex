@@ -483,7 +483,7 @@ defmodule PetalBoilerplateWeb.ModelLive do
        ) do
     changes = analytics_changes(previous_filters, previous_sort, filters, sort)
 
-    with true <- Application.get_env(:petal_boilerplate, :enable_analytics, false),
+    with true <- PetalBoilerplate.RuntimeConfig.get(:enable_analytics, false),
          event_name when is_binary(event_name) <- analytics_event_name(changes, filters) do
       push_event(socket, "plausible-event", %{
         name: event_name,
@@ -495,7 +495,7 @@ defmodule PetalBoilerplateWeb.ModelLive do
   end
 
   defp maybe_track_model_view(socket, model) do
-    if Application.get_env(:petal_boilerplate, :enable_analytics, false) do
+    if PetalBoilerplate.RuntimeConfig.get(:enable_analytics, false) do
       push_event(socket, "plausible-event", %{
         name: "Model View",
         props: %{
@@ -635,7 +635,7 @@ defmodule PetalBoilerplateWeb.ModelLive do
   end
 
   defp history_module do
-    Application.get_env(:petal_boilerplate, :history_module, PetalBoilerplate.History)
+    PetalBoilerplate.RuntimeConfig.get(:history_module, PetalBoilerplate.History)
   end
 
   defp index_path(socket, filters, sort, page) do

@@ -140,7 +140,7 @@ defmodule PetalBoilerplateWeb.Plugs.PlausibleProxy do
   defp enabled?(options) do
     case Keyword.fetch(options, :enabled) do
       {:ok, enabled} -> enabled
-      :error -> Application.get_env(:petal_boilerplate, :enable_analytics, false)
+      :error -> PetalBoilerplate.RuntimeConfig.get(:enable_analytics, false)
     end
   end
 

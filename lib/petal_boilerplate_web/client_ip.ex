@@ -125,7 +125,7 @@ defmodule PetalBoilerplateWeb.ClientIP do
   defp parse_ip(_value), do: nil
 
   defp configured_trusted_header do
-    Application.get_env(:petal_boilerplate, :trusted_client_ip_header)
+    PetalBoilerplate.RuntimeConfig.get(:trusted_client_ip_header)
   end
 
   defp address_bits(ip) when tuple_size(ip) == 4, do: 32

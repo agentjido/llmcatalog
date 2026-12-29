@@ -49,7 +49,7 @@ defmodule PetalBoilerplateWeb.SEO do
 
   @spec indexing_enabled?() :: boolean()
   def indexing_enabled? do
-    Application.get_env(:petal_boilerplate, :seo_indexing_enabled, false) in [
+    PetalBoilerplate.RuntimeConfig.get(:seo_indexing_enabled, false) in [
       true,
       "true",
       "1",

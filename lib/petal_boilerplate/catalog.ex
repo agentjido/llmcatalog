@@ -861,7 +861,7 @@ defmodule PetalBoilerplate.Catalog do
   end
 
   defp history_module do
-    Application.get_env(:petal_boilerplate, :history_module, PetalBoilerplate.History)
+    PetalBoilerplate.RuntimeConfig.get(:history_module, PetalBoilerplate.History)
   end
 
   defp store_models(models) do

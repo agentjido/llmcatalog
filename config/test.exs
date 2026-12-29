@@ -52,3 +52,6 @@ config :logger, level: :warning
 
 # Initialize plugs at runtime for faster test compilation
 config :phoenix, :plug_init_mode, :runtime
+
+# Lets async tests override settings read through PetalBoilerplate.RuntimeConfig.
+config :petal_boilerplate, runtime_config_overrides: true
