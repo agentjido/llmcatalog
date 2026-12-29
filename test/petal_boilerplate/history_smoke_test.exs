@@ -34,6 +34,7 @@ defmodule PetalBoilerplate.HistorySmokeTest do
     |> Req.Test.json(%{"message" => "API rate limit exceeded"})
   end
 
+  @tag :capture_log
   test "missing history remains an error when GitHub is rate limited" do
     Req.default_options(plug: &rate_limited/1)
 
@@ -82,6 +83,7 @@ defmodule PetalBoilerplate.HistorySmokeTest do
     assert {:ok, [^event]} = History.timeline(:openai, "new-model", 1)
   end
 
+  @tag :capture_log
   test "invalid metadata cannot install a history archive" do
     Req.default_options(
       plug: fn
@@ -97,6 +99,7 @@ defmodule PetalBoilerplate.HistorySmokeTest do
     refute History.available?()
   end
 
+  @tag :capture_log
   test "a mismatched archive leaves the verified checkpoint available" do
     Req.default_options(plug: &history_response/1)
     assert :ok = History.configure_runtime_bundle()

@@ -1,22 +1,10 @@
 defmodule PetalBoilerplateWeb.RateLimitTest do
-  use PetalBoilerplateWeb.ConnCase, async: false
+  use PetalBoilerplateWeb.ConnCase, async: true
+
+  alias PetalBoilerplate.RuntimeConfig
 
   setup do
-    previous = Application.get_env(:petal_boilerplate, :api_rate_limit)
-    previous_header = Application.get_env(:petal_boilerplate, :trusted_client_ip_header)
-    Application.put_env(:petal_boilerplate, :api_rate_limit, limit: 1, window_seconds: 60)
-
-    on_exit(fn ->
-      Application.put_env(:petal_boilerplate, :api_rate_limit, previous)
-
-      if previous_header do
-        Application.put_env(:petal_boilerplate, :trusted_client_ip_header, previous_header)
-      else
-        Application.delete_env(:petal_boilerplate, :trusted_client_ip_header)
-      end
-    end)
-
-    :ok
+    RuntimeConfig.put_override(:api_rate_limit, limit: 1, window_seconds: 60)
   end
 
   test "returns problem JSON and backoff fields after the quota", %{conn: conn} do
@@ -34,7 +22,7 @@ defmodule PetalBoilerplateWeb.RateLimitTest do
   end
 
   test "uses a valid Fly client IP when the trusted header is enabled", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :trusted_client_ip_header, "fly-client-ip")
+    RuntimeConfig.put_override(:trusted_client_ip_header, "fly-client-ip")
 
     first =
       conn
@@ -53,7 +41,7 @@ defmodule PetalBoilerplateWeb.RateLimitTest do
   end
 
   test "uses the Cloudflare visitor IP behind a Cloudflare edge", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :trusted_client_ip_header, "fly-client-ip")
+    RuntimeConfig.put_override(:trusted_client_ip_header, "fly-client-ip")
 
     first =
       conn
@@ -74,7 +62,7 @@ defmodule PetalBoilerplateWeb.RateLimitTest do
   end
 
   test "ignores a forged Cloudflare visitor IP on direct Fly traffic", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :trusted_client_ip_header, "fly-client-ip")
+    RuntimeConfig.put_override(:trusted_client_ip_header, "fly-client-ip")
 
     first =
       conn
@@ -95,7 +83,7 @@ defmodule PetalBoilerplateWeb.RateLimitTest do
   end
 
   test "rejects an invalid trusted header and falls back to the peer IP", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :trusted_client_ip_header, "fly-client-ip")
+    RuntimeConfig.put_override(:trusted_client_ip_header, "fly-client-ip")
 
     first =
       conn

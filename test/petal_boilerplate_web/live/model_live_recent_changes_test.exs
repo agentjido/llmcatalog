@@ -1,7 +1,9 @@
 defmodule PetalBoilerplateWeb.ModelLiveRecentChangesTest do
+  # Rebuilds the process-wide model cache with stubbed history.
   use PetalBoilerplateWeb.ConnCase, async: false
 
   alias PetalBoilerplate.Catalog
+  alias PetalBoilerplate.RuntimeConfig
 
   defmodule HistoryTimelineEnvStub do
     def available?, do: true
@@ -19,12 +21,12 @@ defmodule PetalBoilerplateWeb.ModelLiveRecentChangesTest do
     end
 
     def recent(_limit) do
-      {:ok, Application.get_env(:petal_boilerplate, :model_live_recent_events, [])}
+      {:ok, RuntimeConfig.get(:model_live_recent_events, [])}
     end
 
     def timeline(provider, model_id, _limit) do
       events =
-        Application.get_env(:petal_boilerplate, :model_live_timeline_events, %{})
+        RuntimeConfig.get(:model_live_timeline_events, %{})
         |> Map.get("#{provider}:#{model_id}", [])
 
       {:ok, events}
@@ -32,12 +34,6 @@ defmodule PetalBoilerplateWeb.ModelLiveRecentChangesTest do
   end
 
   setup do
-    original_history_module = Application.get_env(:petal_boilerplate, :history_module)
-    original_recent_events = Application.get_env(:petal_boilerplate, :model_live_recent_events)
-
-    original_timeline_events =
-      Application.get_env(:petal_boilerplate, :model_live_timeline_events)
-
     models = distinct_models_for_recent_change_test()
     [recent_model, older_model, untouched_model] = models
     now = DateTime.utc_now()
@@ -52,22 +48,18 @@ defmodule PetalBoilerplateWeb.ModelLiveRecentChangesTest do
       history_event(DateTime.add(now, -20 * 86_400, :second), model_key(older_model))
     ]
 
-    Application.put_env(:petal_boilerplate, :history_module, HistoryTimelineEnvStub)
-    Application.put_env(:petal_boilerplate, :model_live_timeline_events, timeline_events)
-    Application.put_env(:petal_boilerplate, :model_live_recent_events, recent_events)
+    RuntimeConfig.put_override(:history_module, HistoryTimelineEnvStub)
+    RuntimeConfig.put_override(:model_live_timeline_events, timeline_events)
+    RuntimeConfig.put_override(:model_live_recent_events, recent_events)
     Catalog.refresh_cache()
 
-    on_exit(fn ->
-      restore_env(:history_module, original_history_module)
-      restore_env(:model_live_recent_events, original_recent_events)
-      restore_env(:model_live_timeline_events, original_timeline_events)
-      Catalog.refresh_cache()
-    end)
+    # Runs in another process, so the rebuild reads the default history.
+    on_exit(&Catalog.refresh_cache/0)
 
     {:ok, recent_model: recent_model, older_model: older_model, untouched_model: untouched_model}
   end
 
-  test "catalog filters models changed in the last 7 days", %{
+  test "catalog filters and sorts models by their most recent change", %{
     conn: conn,
     recent_model: recent_model,
     older_model: older_model,
@@ -80,13 +72,7 @@ defmodule PetalBoilerplateWeb.ModelLiveRecentChangesTest do
     refute Enum.any?(row_texts, &String.contains?(&1, older_model.model_id))
     refute Enum.any?(row_texts, &String.contains?(&1, untouched_model.model_id))
     assert html =~ "Changed in 7d"
-  end
 
-  test "catalog sorts models by most recent change first", %{
-    conn: conn,
-    recent_model: recent_model,
-    older_model: older_model
-  } do
     {:ok, _view, html} = live(conn, "/?sort=recently_changed&dir=desc")
     row_texts = rendered_model_rows(html)
 
@@ -151,7 +137,4 @@ defmodule PetalBoilerplateWeb.ModelLiveRecentChangesTest do
       position -> position
     end
   end
-
-  defp restore_env(key, nil), do: Application.delete_env(:petal_boilerplate, key)
-  defp restore_env(key, value), do: Application.put_env(:petal_boilerplate, key, value)
 end

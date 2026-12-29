@@ -1,5 +1,5 @@
 defmodule PetalBoilerplateWeb.ProviderLiveTest do
-  use PetalBoilerplateWeb.ConnCase, async: false
+  use PetalBoilerplateWeb.ConnCase, async: true
 
   alias PetalBoilerplate.Catalog.ProviderPage
   alias PetalBoilerplateWeb.PublicRoutes

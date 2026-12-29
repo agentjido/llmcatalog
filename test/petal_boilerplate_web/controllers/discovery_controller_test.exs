@@ -1,5 +1,7 @@
 defmodule PetalBoilerplateWeb.DiscoveryControllerTest do
-  use PetalBoilerplateWeb.ConnCase, async: false
+  use PetalBoilerplateWeb.ConnCase, async: true
+
+  alias PetalBoilerplate.RuntimeConfig
 
   alias PetalBoilerplateWeb.PublicRoutes
   alias PetalBoilerplateWeb.SEO
@@ -28,20 +30,8 @@ defmodule PetalBoilerplateWeb.DiscoveryControllerTest do
     def recent(50), do: {:error, :unavailable}
   end
 
-  setup do
-    indexing = Application.get_env(:petal_boilerplate, :seo_indexing_enabled)
-    history = Application.get_env(:petal_boilerplate, :history_module)
-
-    on_exit(fn ->
-      Application.put_env(:petal_boilerplate, :seo_indexing_enabled, indexing)
-      Application.put_env(:petal_boilerplate, :history_module, history)
-    end)
-
-    :ok
-  end
-
   test "production robots allows crawling and names the curated sitemap", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :seo_indexing_enabled, true)
+    RuntimeConfig.put_override(:seo_indexing_enabled, true)
 
     conn = get(conn, "/robots.txt")
     body = response(conn, 200)
@@ -64,7 +54,7 @@ defmodule PetalBoilerplateWeb.DiscoveryControllerTest do
   end
 
   test "staging robots blocks all crawling", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :seo_indexing_enabled, false)
+    RuntimeConfig.put_override(:seo_indexing_enabled, false)
 
     body =
       conn
@@ -306,7 +296,7 @@ defmodule PetalBoilerplateWeb.DiscoveryControllerTest do
   end
 
   test "RSS feed uses stable event IDs, dates, and model links", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, FeedHistory)
+    RuntimeConfig.put_override(:history_module, FeedHistory)
 
     conn = get(conn, "/feed")
     body = response(conn, 200)
@@ -323,7 +313,7 @@ defmodule PetalBoilerplateWeb.DiscoveryControllerTest do
   end
 
   test "RSS feed remains valid when history is unavailable", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, EmptyHistory)
+    RuntimeConfig.put_override(:history_module, EmptyHistory)
 
     body =
       conn

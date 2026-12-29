@@ -1,22 +1,15 @@
 defmodule PetalBoilerplateWeb.Plugs.CanonicalHostTest do
-  use PetalBoilerplateWeb.ConnCase, async: false
+  use PetalBoilerplateWeb.ConnCase, async: true
 
+  alias PetalBoilerplate.RuntimeConfig
   alias PetalBoilerplateWeb.Plugs.CanonicalHost
 
   @canonical_host "llmcatalog.dev"
   @legacy_hosts ["llmdb.xyz", "www.llmdb.xyz"]
 
   setup do
-    previous_canonical_host = Application.get_env(:petal_boilerplate, :canonical_host)
-    previous_legacy_hosts = Application.get_env(:petal_boilerplate, :legacy_hosts)
-
-    Application.put_env(:petal_boilerplate, :canonical_host, @canonical_host)
-    Application.put_env(:petal_boilerplate, :legacy_hosts, @legacy_hosts)
-
-    on_exit(fn ->
-      Application.put_env(:petal_boilerplate, :canonical_host, previous_canonical_host)
-      Application.put_env(:petal_boilerplate, :legacy_hosts, previous_legacy_hosts)
-    end)
+    RuntimeConfig.put_override(:canonical_host, @canonical_host)
+    RuntimeConfig.put_override(:legacy_hosts, @legacy_hosts)
   end
 
   test "redirects the legacy domain and preserves the path and query", %{conn: conn} do

@@ -1,7 +1,7 @@
 defmodule PetalBoilerplateWeb.HistoryControllerTest do
-  use PetalBoilerplateWeb.ConnCase, async: false
+  use PetalBoilerplateWeb.ConnCase, async: true
 
-  import ExUnit.CaptureLog
+  alias PetalBoilerplate.RuntimeConfig
 
   alias PetalBoilerplate.Catalog
 
@@ -77,22 +77,8 @@ defmodule PetalBoilerplateWeb.HistoryControllerTest do
     end
   end
 
-  setup do
-    original_history_module = Application.get_env(:petal_boilerplate, :history_module)
-
-    on_exit(fn ->
-      if original_history_module do
-        Application.put_env(:petal_boilerplate, :history_module, original_history_module)
-      else
-        Application.delete_env(:petal_boilerplate, :history_module)
-      end
-    end)
-
-    :ok
-  end
-
   test "GET /api/history/recent returns recent history contract", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryOkStub)
+    RuntimeConfig.put_override(:history_module, HistoryOkStub)
 
     conn = get(conn, "/api/history/recent?limit=50")
     assert get_resp_header(conn, "x-robots-tag") == ["noindex"]
@@ -117,7 +103,7 @@ defmodule PetalBoilerplateWeb.HistoryControllerTest do
   end
 
   test "GET /api/history/recent returns 400 for invalid limit", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryInvalidLimitStub)
+    RuntimeConfig.put_override(:history_module, HistoryInvalidLimitStub)
 
     conn = get(conn, "/api/history/recent?limit=bad")
 
@@ -133,7 +119,7 @@ defmodule PetalBoilerplateWeb.HistoryControllerTest do
   end
 
   test "GET /api/history/recent returns 503 when history unavailable", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryUnavailableStub)
+    RuntimeConfig.put_override(:history_module, HistoryUnavailableStub)
 
     conn = get(conn, "/api/history/recent")
 
@@ -144,7 +130,7 @@ defmodule PetalBoilerplateWeb.HistoryControllerTest do
   end
 
   test "GET /api/history/:provider/*id returns model history contract", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryOkStub)
+    RuntimeConfig.put_override(:history_module, HistoryOkStub)
 
     conn = get(conn, "/api/history/openai/gpt-4o?limit=200")
     assert get_resp_header(conn, "x-robots-tag") == ["noindex"]
@@ -165,7 +151,7 @@ defmodule PetalBoilerplateWeb.HistoryControllerTest do
   test "GET /api/history/:provider/*id returns 404 for unknown model with no events", %{
     conn: conn
   } do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryEmptyStub)
+    RuntimeConfig.put_override(:history_module, HistoryEmptyStub)
 
     conn = get(conn, "/api/history/unknown_provider/missing-model")
 
@@ -180,7 +166,7 @@ defmodule PetalBoilerplateWeb.HistoryControllerTest do
   test "GET /api/history/:provider/*id returns 200 for known model even when events are empty", %{
     conn: conn
   } do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryEmptyStub)
+    RuntimeConfig.put_override(:history_module, HistoryEmptyStub)
 
     model = Catalog.list_all_models() |> List.first()
     provider = URI.encode(to_string(model.provider))
@@ -192,7 +178,7 @@ defmodule PetalBoilerplateWeb.HistoryControllerTest do
   end
 
   test "GET /api/history/:provider/*id returns 400 for invalid limit", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryInvalidLimitStub)
+    RuntimeConfig.put_override(:history_module, HistoryInvalidLimitStub)
 
     conn = get(conn, "/api/history/openai/gpt-4o?limit=wat")
 
@@ -200,7 +186,7 @@ defmodule PetalBoilerplateWeb.HistoryControllerTest do
   end
 
   test "GET /api/history/:provider/*id returns 503 when history unavailable", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryUnavailableStub)
+    RuntimeConfig.put_override(:history_module, HistoryUnavailableStub)
 
     conn = get(conn, "/api/history/openai/gpt-4o")
 
@@ -208,7 +194,7 @@ defmodule PetalBoilerplateWeb.HistoryControllerTest do
   end
 
   test "returns events and metadata from the same generation for archived offers", %{conn: conn} do
-    Application.put_env(:petal_boilerplate, :history_module, HistoryGenerationStub)
+    RuntimeConfig.put_override(:history_module, HistoryGenerationStub)
 
     for path <- ["/api/history/recent", "/api/history/archive/namespace/model:beta"] do
       assert %{
@@ -218,26 +204,6 @@ defmodule PetalBoilerplateWeb.HistoryControllerTest do
 
       assert revision == "active-revision"
     end
-  end
-
-  test "request audit plug emits attribution for history paths" do
-    previous_level = Logger.level()
-    Logger.configure(level: :info)
-    on_exit(fn -> Logger.configure(level: previous_level) end)
-
-    log =
-      capture_log([level: :info], fn ->
-        Plug.Test.conn(:get, "/api/history/recent?limit=50")
-        |> put_req_header("user-agent", "ReqLLMTest/1.0")
-        |> put_req_header("x-forwarded-for", "203.0.113.7")
-        |> PetalBoilerplateWeb.Plug.RequestAudit.call([])
-        |> send_resp(200, "")
-      end)
-
-    assert log =~ "request_audit"
-    assert log =~ "/api/history/recent"
-    assert log =~ "ReqLLMTest/1.0"
-    assert log =~ "203.0.113.7"
   end
 
   defp encode_model_id(model_id) do

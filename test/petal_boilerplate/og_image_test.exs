@@ -6,8 +6,8 @@ defmodule PetalBoilerplate.OGImageTest do
 
   @model_cache_ttl_ms :timer.hours(1)
 
+  # Asserts on the size of the single named image cache table.
   setup do
-    Catalog.refresh_cache()
     OGImage.clear_cache()
 
     on_exit(fn ->
