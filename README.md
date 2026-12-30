@@ -74,7 +74,7 @@ mix phx.server
 
 The log ends with `Access PetalBoilerplateWeb.Endpoint at http://localhost:4000`.
 Open [http://localhost:4000](http://localhost:4000). The header shows the LLM
-DB version in use, such as `v2026.12.3`, with the model and provider counts,
+DB version in use, such as `v2026.12.4`, with the model and provider counts,
 and below it a **Models** table sorted by **Trending**, with filter buttons
 such as **Anthropic**, **Tools** and **100K+** above it. To get an IEx shell
 inside the running app, start it with `iex -S mix phx.server` instead.
@@ -382,8 +382,8 @@ for redirects and the legacy MCP endpoint.
 - **Elixir and OTP:** `mix.exs` requires Elixir `~> 1.18`. CI tests Elixir
   1.18 on OTP 27 and Elixir 1.20.5 on OTP 29.2.1, which `.tool-versions` pins.
   No database is needed.
-- **Catalog data:** `mix.lock` pins the LLM DB release, currently 2026.12.3
-  (`{:llm_db, "~> 2026.12.3"}`). A daily workflow checks Hex for newer releases.
+- **Catalog data:** `mix.lock` pins the LLM DB release, currently 2026.12.4
+  (`{:llm_db, "~> 2026.12.4"}`). A daily workflow checks Hex for newer releases.
 - **Security:** report vulnerabilities through
   [GitHub private vulnerability reporting](https://github.com/agentjido/llmcatalog/security/advisories/new),
   not in a public issue. The
