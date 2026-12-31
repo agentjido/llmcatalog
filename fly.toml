@@ -4,7 +4,7 @@
 #
 
 app = 'llmdb-prod'
-primary_region = 'ord'
+primary_region = 'iad'
 kill_signal = 'SIGTERM'
 kill_timeout = '5m0s'
 swap_size_mb = 512
@@ -19,7 +19,7 @@ swap_size_mb = 512
   FLY_APP_NAME = 'llmdb-prod'
   PHX_HOST = 'llmcatalog.dev'
   PORT = '8080'
-  PRIMARY_REGION = 'ord'
+  PRIMARY_REGION = 'iad'
   SEO_INDEXING_ENABLED = 'true'
 
 [processes]

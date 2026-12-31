@@ -3,7 +3,7 @@
 # See https://fly.io/docs/reference/configuration/ for information about how to use this file.
 #
 app = 'llmdb-prod'
-primary_region = 'ord'
+primary_region = 'iad'
 kill_signal = 'SIGTERM'
 kill_timeout = 300
 swap_size_mb = 512
@@ -27,7 +27,7 @@ PHX_HOST = 'llmcatalog.dev'
 CANONICAL_HOST = 'llmcatalog.dev'
 SEO_INDEXING_ENABLED = 'true'
 PORT = '8080'
-PRIMARY_REGION = "ord"
+PRIMARY_REGION = "iad"
 ERL_AFLAGS = "-proto_dist inet6_tcp"
 
 [http_service]
