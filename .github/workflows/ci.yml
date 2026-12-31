@@ -1,79 +1,152 @@
 name: CI
-
 on:
-  pull_request:
-  push:
-    branches:
-      - main
   workflow_dispatch:
+  pull_request:
+  merge_group:
+  push:
+    branches: ['**']
 
+permissions: {}
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  actions: read
-  contents: read
-
-env:
-  MIX_ENV: test
-  VIX_COMPILATION_MODE: PLATFORM_PROVIDED_LIBVIPS
-
 jobs:
+  wake:
+    name: Wake
+    permissions:
+      statuses: read
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      route: ${{ steps.route.outputs.route }}
+    steps:
+      - id: route
+        name: Select a runner before starting work
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          route=hosted
+          key="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT ready $GITHUB_SHA"
+          target="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          for _ in {1..16}; do
+            state=$(timeout 5s gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
+              jq -r --arg key "$key" --arg target "$target" '
+                [.[] | select(.creator.id == 84222 and .context == "kiln/llmcatalog/ready" and
+                  .description == $key and .target_url == $target)][0].state // "wait"') || state='wait'
+            if [[ "$state" == success ]]; then route=kiln; break; fi
+            sleep 2
+          done
+          echo "route=$route" >> "$GITHUB_OUTPUT"
+  kiln:
+    name: Kiln
+    needs: wake
+    if: needs.wake.outputs.route == 'kiln' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: agentjido/github-actions/.github/workflows/kiln-matrix.yml@b8093fffbb9523fd6d6c9a31a5026edf8c58daea
+    with:
+      checks: &checks |-
+        [
+        {"role": "test-27-118", "otp": "27.3.4.21", "elixir": "1.18.6-otp-27", "env": "test", "command": "export PATH=\"$HOME/actions-runner/externals/node24/bin:$PATH\"\nlib=\"$HOME/catalog-tools/sysroot/usr/lib/x86_64-linux-gnu\"\nexport LD_LIBRARY_PATH=\"$lib\"\nexport PKG_CONFIG_PATH=\"$lib/pkgconfig:$HOME/catalog-tools/sysroot/usr/share/pkgconfig\"\nexport VIX_COMPILATION_MODE=PLATFORM_PROVIDED_LIBVIPS\npkg-config --modversion vips\nnode --test .github/scripts/promotion.test.mjs\nmix format --check-formatted\nmix compile --warnings-as-errors\nnode --test assets/js/webmcp.test.js\nmix test\nmkdir -p _build\ninstall -m 755 \"$HOME/catalog-tools/esbuild\" _build/esbuild-linux-x64\ninstall -m 755 \"$HOME/catalog-tools/tailwindcss\" _build/tailwind-linux-x64-4.0.9\nmix assets.build"},
+        {"role": "test-29-120", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "export PATH=\"$HOME/actions-runner/externals/node24/bin:$PATH\"\nlib=\"$HOME/catalog-tools/sysroot/usr/lib/x86_64-linux-gnu\"\nexport LD_LIBRARY_PATH=\"$lib\"\nexport PKG_CONFIG_PATH=\"$lib/pkgconfig:$HOME/catalog-tools/sysroot/usr/share/pkgconfig\"\nexport VIX_COMPILATION_MODE=PLATFORM_PROVIDED_LIBVIPS\npkg-config --modversion vips\nnode --test .github/scripts/promotion.test.mjs\nmix format --check-formatted\nmix compile --warnings-as-errors\nnode --test assets/js/webmcp.test.js\nmix test\nmkdir -p _build\ninstall -m 755 \"$HOME/catalog-tools/esbuild\" _build/esbuild-linux-x64\ninstall -m 755 \"$HOME/catalog-tools/tailwindcss\" _build/tailwind-linux-x64-4.0.9\nmix assets.build"}
+        ]
+
+  sandbox:
+    name: Sandbox
+    needs: wake
+    if: needs.wake.outputs.route == 'kiln' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')
+    permissions:
+      contents: read
+    uses: agentjido/github-actions/.github/workflows/kiln-matrix-sandbox.yml@b8093fffbb9523fd6d6c9a31a5026edf8c58daea
+    with:
+      checks: *checks
+
+  ci:
+    name: CI
+    needs: wake
+    if: "!cancelled() && needs.wake.outputs.route != 'kiln'"
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/hosted-required.yml
+
+  summary:
+    name: Summary
+    permissions:
+      statuses: read
+    if: always()
+    needs: [wake, kiln, sandbox, ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Require one successful route and verified cleanup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUTE: ${{ needs.wake.outputs.route }}
+          MANAGED: ${{ needs.kiln.result }}
+          SANDBOX: ${{ needs.sandbox.result }}
+          HOSTED: ${{ needs.ci.result }}
+        run: |
+          if [[ "$ROUTE" != kiln ]]; then
+            [[ "$HOSTED" == success && "$MANAGED" == skipped && "$SANDBOX" == skipped ]] || exit 1
+            echo 'Hosted CI passed' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$HOSTED" == skipped ]] || exit 1
+          key="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT cleanup $GITHUB_SHA"
+          target="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          for _ in {1..40}; do
+            state=$(timeout 5s gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
+              jq -r --arg key "$key" --arg target "$target" '
+                [.[] | select(.creator.id == 84222 and .context == "kiln/llmcatalog/cleanup" and
+                  .description == $key and .target_url == $target)][0].state // "wait"') || state='wait'
+            case "$state" in
+              success) [[ "$MANAGED/$SANDBOX" == success/skipped || "$MANAGED/$SANDBOX" == skipped/success ]] || exit 1; echo 'All Kiln jobs passed and all runners and forks were removed.' >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+              failure) exit 1 ;;
+            esac
+            sleep 3
+          done
+          exit 1
+
+
+  # The manual promotion gate reads these two exact check names.
   phoenix:
     name: Phoenix checks (Elixir ${{ matrix.elixir }})
-    runs-on: ubuntu-latest
+    needs: [wake, summary]
+    if: always() && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      actions: read
     strategy:
       fail-fast: false
       matrix:
         include:
           - elixir: "1.18"
-            otp: "27"
+            role: test-27-118
           - elixir: "1.20.5"
-            otp: "29.2.1"
-
+            role: test-29-120
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Test production gate without deployment
-        run: node --test .github/scripts/promotion.test.mjs
-
-      - name: Set up Elixir
-        uses: erlef/setup-beam@v1
-        with:
-          elixir-version: ${{ matrix.elixir }}
-          otp-version: ${{ matrix.otp }}
-
-      - name: Install system dependencies
+      - name: Confirm this Elixir version passed on this attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUTE: ${{ needs.wake.outputs.route }}
+          SUMMARY: ${{ needs.summary.result }}
+          ROLE: ${{ matrix.role }}
+          VERSION: ${{ matrix.elixir }}
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y pkg-config libvips-dev
-
-      - name: Cache Mix dependencies
-        uses: actions/cache@v6
-        with:
-          path: |
-            deps
-            _build
-          key: mix-${{ runner.os }}-${{ matrix.elixir }}-${{ matrix.otp }}-${{ env.MIX_ENV }}-vix-platform-libvips-${{ hashFiles('mix.lock') }}
-          restore-keys: |
-            mix-${{ runner.os }}-${{ matrix.elixir }}-${{ matrix.otp }}-${{ env.MIX_ENV }}-vix-platform-libvips-
-
-      - name: Install dependencies
-        run: mix deps.get
-
-      - name: Check formatting
-        run: mix format --check-formatted
-
-      - name: Compile with warnings as errors
-        run: mix compile --warnings-as-errors
-
-      - name: Test WebMCP registration
-        run: node --test assets/js/webmcp.test.js
-
-      - name: Run tests
-        run: mix test
-
-      - name: Build assets
-        run: mix assets.build
+          [[ "$SUMMARY" == success ]] || exit 1
+          name="CI / Phoenix checks (Elixir $VERSION)"
+          if [[ "$ROUTE" == kiln ]]; then
+            name="Sandbox / $ROLE"
+            if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+              name="Kiln / $ROLE"
+            fi
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            jq -e --arg name "$name" --arg sha "$HEAD_SHA" '
+              [.jobs[] | select(.name == $name and .head_sha == $sha) | .conclusion] == ["success"]'
